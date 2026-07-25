@@ -1,0 +1,9 @@
+/* AG Grid theme imports (requires ag-grid packages) */
+@import "ag-grid-community/styles/ag-grid.css";
+@import "ag-grid-community/styles/ag-theme-alpine.css";
+
+:root { font-family: Helvetica, 'Helvetica Neue', Arial, sans-serif; font-size: 16px; color: #1f2937; background: #f5f7fb; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; font-family: inherit; font-size: inherit; }
+button, input, select, textarea { font: inherit; }
+table, th, td { font-size: 1rem; }

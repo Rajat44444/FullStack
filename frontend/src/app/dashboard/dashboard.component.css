@@ -1,0 +1,52 @@
+:host { display: block; min-height: 100vh; }
+header { width: 100%; padding: 1.25rem 2rem; background: linear-gradient(90deg,#0ea5e9 0%,#6366f1 100%); color:#fff; box-shadow: 0 6px 18px rgba(99,102,241,.12); border-bottom-left-radius:8px; border-bottom-right-radius:8px; }
+header p { margin: 0; text-align: left; font-size: 1.25rem; font-weight: 800; letter-spacing: .2px; }
+main { padding: 2rem; color: #334155; max-width:1100px; margin: 0 auto; }
+button { padding: .7rem 1rem; border: 0; border-radius: 8px; background: #0ea5e9; color: #fff; font-weight: 700; cursor: pointer; box-shadow: 0 6px 14px rgba(14,165,233,0.18); }
+.card { background: #fff; border-radius: 12px; padding: 18px; box-shadow: 0 6px 18px rgba(15,23,42,.06); }
+.muted { color:#64748b; }
+
+/* Tasks table styling */
+.tasks-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+.tasks-table th, .tasks-table td { padding: .75rem; text-align: left; border-bottom: 1px solid #eef2f7; }
+.tasks-table thead th { font-weight: 800; color: #334155; }
+.tasks-table tbody tr:hover { background: #fbfdff; }
+.actions { display:flex; gap: .5rem; align-items: center; }
+.ghost { background: transparent; color: #334155; border: 1px solid #e2e8f0; padding: .4rem .6rem; font-size: .875rem; border-radius: 8px; box-shadow: none; height: auto; line-height: 1; }
+
+/* status badge */
+.status-badge { display: inline-block; padding: .25rem .6rem; border-radius: 999px; font-weight: 700; font-size: .85rem; text-transform: capitalize; }
+.status-badge.new { background: #eef2ff; color: #2563eb; }
+.status-badge.in-progress { background: #fff7ed; color: #d97706; }
+.status-badge.completed { background: #ecfdf5; color: #059669; }
+
+/* Edit button styling */
+.small { padding: .3rem .8rem; font-size: .9rem; background: #0ea5e9; color: #fff; border-radius: 8px; border: none; box-shadow: 0 6px 14px rgba(14,165,233,0.14); }
+
+/* Modal tweaks */
+.modal-content { width: min(720px, 96%); padding: 1.25rem 1.5rem; }
+.modal-content h3 { margin: 0 0 .6rem; font-size: 1.1rem; }
+.modal-content label { font-weight: 700; margin-bottom: .35rem; }
+.modal-content select { width: 220px; padding: .5rem; border-radius: 8px; border: 1px solid #e6eef8; }
+.modal-content textarea { min-height: 110px; }
+.modal-backdrop { background: rgba(2,6,23,0.45); }
+
+/* Table visual improvements */
+.tasks-table { background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 6px 18px rgba(15,23,42,.04); }
+.tasks-table thead { background: #f8fafc; }
+.tasks-table thead th { padding: 1rem; }
+.tasks-table td { vertical-align: middle; }
+
+/* comments modal */
+.comment-item { padding: .6rem .4rem; border-bottom: 1px solid #eef2ff; }
+.comment-text { margin-bottom: .35rem; color: #0f172a; }
+.comment-meta { font-size: .78rem; color: #64748b; }
+
+/* Modal */
+.modal { position: fixed; inset: 0; display: grid; place-items: center; z-index: 120; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(2,6,23,0.5); }
+.modal-content { position: relative; background: #fff; padding: 1.25rem; border-radius: 10px; width: min(680px, 95%); z-index: 121; box-shadow: 0 8px 32px rgba(2,6,23,0.2); }
+.modal-actions { display:flex; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
+.form-row textarea { min-height: 100px; width: 100%; padding: .6rem; border: 1px solid #e6eef8; border-radius: 8px; }
+.small { padding: .4rem .6rem; font-size: .875rem; }
+.empty { color: #64748b; margin-top: 1rem; }

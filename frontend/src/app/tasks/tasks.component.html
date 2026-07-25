@@ -1,0 +1,78 @@
+<div class="tasks-wrapper">
+  <h2>Tasks</h2>
+  <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center;">
+    <button (click)="openCreate()">Create Task</button>
+    <input placeholder="Search" [(ngModel)]="search" (keyup.enter)="load()" />
+    <select [(ngModel)]="statusFilter" (change)="load()">
+      <option value="">All Status</option>
+      <option value="open">Open</option>
+      <option value="in_progress">In Progress</option>
+      <option value="completed">Completed</option>
+    </select>
+    <select [(ngModel)]="priorityFilter" (change)="load()">
+      <option value="">All Priority</option>
+      <option value="low">Low</option>
+      <option value="medium">Medium</option>
+      <option value="high">High</option>
+    </select>
+  </div>
+  <div style="width:100%;">
+    <table style="width:100%;border-collapse:collapse;">
+      <thead>
+        <tr>
+          <th style="border:1px solid #ddd;padding:8px">ID</th>
+          <th style="border:1px solid #ddd;padding:8px">Title</th>
+          <th style="border:1px solid #ddd;padding:8px">Description</th>
+          <th style="border:1px solid #ddd;padding:8px">Priority</th>
+          <th style="border:1px solid #ddd;padding:8px">Status</th>
+          <th style="border:1px solid #ddd;padding:8px">Due Date</th>
+          <th style="border:1px solid #ddd;padding:8px">Assigned To</th>
+          <th style="border:1px solid #ddd;padding:8px">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let row of rowData">
+          <td style="border:1px solid #ddd;padding:8px">{{row.id}}</td>
+          <td style="border:1px solid #ddd;padding:8px">{{row.title}}</td>
+          <td style="border:1px solid #ddd;padding:8px">{{row.description}}</td>
+          <td style="border:1px solid #ddd;padding:8px">{{row.priority}}</td>
+          <td style="border:1px solid #ddd;padding:8px">{{row.status}}</td>
+          <td style="border:1px solid #ddd;padding:8px">{{row.dueDate}}</td>
+          <td style="border:1px solid #ddd;padding:8px">{{row.assignedTo}}</td>
+          <td style="border:1px solid #ddd;padding:8px">
+            <button (click)="editTask(row.id)">Edit</button>
+            <button (click)="changeStatus(row.id)">Change Status</button>
+            <button (click)="showAudit(row.id)">Audit</button>
+            <button (click)="deleteTask(row.id)">Delete</button>
+            <button (click)="commentTask(row.id)">Comment</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div style="margin-top:8px;display:flex;align-items:center;gap:12px;">
+    <button (click)="prevPage()">Prev</button>
+    <div>Page {{page}} — Total {{total}}</div>
+    <button (click)="nextPage()">Next</button>
+  </div>
+
+  <div class="modal" *ngIf="showForm">
+    <div class="modal-backdrop" (click)="cancelForm()"></div>
+    <div class="modal-content">
+      <h3 *ngIf="formMode==='create'">Create Task</h3>
+      <h3 *ngIf="formMode==='edit'">Edit Task</h3>
+      <div class="form-row"><label>Title</label><input [(ngModel)]="formModel.title" /></div>
+      <div class="form-row"><label>Description</label><textarea [(ngModel)]="formModel.description"></textarea></div>
+      <div class="form-row"><label>Priority</label>
+        <select [(ngModel)]="formModel.priority">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+        <div class="form-row"><label>Due Date</label><input type="date" [(ngModel)]="formModel.dueDate" [attr.min]="todayString()" /></div>
+        <div class="form-row"><label>{{ formMode==='edit' ? 'Reassign to (user id)' : 'Assign to (user id)' }}</label><input [(ngModel)]="formModel.assignedTo" /></div>
+      <div style="display:flex;gap:8px;margin-top:12px;"><button (click)="submitForm()">{{ formMode==='edit' ? 'Save' : 'Create' }}</button><button (click)="cancelForm()">Cancel</button></div>
+    </div>
+  </div>
+</div>

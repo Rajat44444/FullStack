@@ -1,0 +1,7 @@
+.tasks-wrapper { padding: 16px; }
+.btn-change { padding: 6px 10px; }
+.btn-audit { padding: 6px 10px; }
+.modal { position: fixed; left: 0; top: 0; right: 0; bottom: 0; display:flex; align-items:center; justify-content:center; }
+.modal-backdrop { position:absolute; left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,0.4); }
+.modal-content { position:relative; background:#fff; padding:16px; border-radius:6px; width:480px; max-width:95%; z-index:10; }
+.form-row { display:flex; flex-direction:column; margin-bottom:8px; }

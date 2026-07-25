@@ -1,0 +1,15 @@
+<main class="card">
+  <h1>Admin login</h1>
+  <p class="intro">Sign in with your admin account.</p>
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <label>Email address
+      <input formControlName="email" type="email" autocomplete="email">
+    </label>
+    <label>Password
+      <input formControlName="password" type="password" autocomplete="current-password">
+    </label>
+    <button type="submit">Log in as admin</button>
+  </form>
+  <p class="login-prompt"><a routerLink="/login">Back to user login</a></p>
+  <p class="message">{{ message }}</p>
+</main>

@@ -1,0 +1,21 @@
+<main class="card">
+  <h1>Create your account</h1>
+  <p class="intro">Register to get started.</p>
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <label>Full name<input formControlName="name" autocomplete="name" maxlength="50"><small class="error">{{ messageFor('name') }}</small></label>
+    <label>Email address<input formControlName="email" type="email" autocomplete="email" [class.input-error]="!!messageFor('email')"><small class="error">{{ messageFor('email') }}</small></label>
+    <label>Password<input formControlName="password" type="password" autocomplete="new-password" maxlength="64"><small>8–64 characters, with uppercase, lowercase, number, and special character.</small><small class="error">{{ errorFor('password') }}</small></label>
+    <label>Confirm password<input formControlName="confirmPassword" type="password" autocomplete="new-password" maxlength="64"><small class="error">{{ errorFor('confirmPassword') }}</small></label>
+    <label>Register as
+      <select formControlName="role">
+        <option value="user">User</option>
+        <option value="manager">Manager</option>
+        <option value="admin">Admin</option>
+      </select>
+      <small>Selecting Admin will submit a request; admin accounts require approval and cannot be auto-approved.</small>
+    </label>
+    <button type="submit">Register</button>
+  </form>
+  <p class="login-prompt">Already registered? <a routerLink="/login">Click here to log in</a>.</p>
+  <p class="message" [class.error]="isError">{{ message }}</p>
+</main>

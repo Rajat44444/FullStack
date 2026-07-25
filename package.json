@@ -1,0 +1,15 @@
+{
+  "name": "auth-demo",
+  "private": true,
+  "scripts": {
+    "start": "npm run build && npm --prefix server start",
+    "dev:backend": "npm --prefix server run dev",
+    "dev:frontend": "npm --prefix frontend start",
+    "dev": "concurrently --names backend,frontend --prefix-colors blue,green \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "build": "npm --prefix frontend run build && npm --prefix server run build",
+    "test": "npm --prefix server test"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.3"
+  }
+}

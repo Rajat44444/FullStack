@@ -1,0 +1,75 @@
+<header><p>Welcome {{ name }}</p></header>
+<main>
+	<div class="toolbar">
+		<div class="title-row">
+			<h2>Your Tasks</h2>
+			<div class="actions"><button class="ghost" (click)="logout()">Log out</button></div>
+		</div>
+	</div>
+
+	<div *ngIf="(tasks || []).length === 0" class="empty">No tasks assigned to you.</div>
+
+	<table *ngIf="(tasks || []).length > 0" class="tasks-table card">
+		<thead>
+			<tr>
+				<th>Title</th>
+				<th>Description</th>
+				<th>Priority</th>
+				<th>Due Date</th>
+				<th>Status</th>
+				<th>Actions</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr *ngFor="let t of tasks">
+				<td>{{t.title}}</td>
+				<td>{{t.description}}</td>
+				<td>{{t.priority}}</td>
+				<td>{{t.dueDate || t.due_date || '-'}}</td>
+				<td><span class="status-badge {{ (t.status || 'new') }}">{{ t.status || 'new' }}</span></td>
+				<td>
+					<button class="small" (click)="openEditModal(t)">Edit</button>
+					<button class="ghost" (click)="viewComments(t)">View</button>
+				</td>
+			</tr>
+		</tbody>
+	</table>
+
+	<div class="pagination" *ngIf="total > pageSize">
+		<button (click)="page>1 && (page = page-1) && loadTasks()" [disabled]="page<=1">Prev</button>
+		<span>Page {{page}} / {{ Math.max(1, Math.ceil(total / pageSize)) }} ({{total}})</span>
+		<button (click)="(page * pageSize < total) && (page = page+1) && loadTasks()" [disabled]="page * pageSize >= total">Next</button>
+	</div>
+
+	<div class="modal" *ngIf="showEditModal">
+		<div class="modal-backdrop" (click)="showEditModal=false"></div>
+		<div class="modal-content">
+			<h3>Edit Task</h3>
+			<div class="form-row"><label>Status</label>
+				<select [(ngModel)]="pendingStatus">
+					<option *ngFor="let s of statusOptionsForEdit()" [value]="s">{{s}}</option>
+				</select>
+			</div>
+			<div class="form-row"><label>Add comment</label><textarea [(ngModel)]="pendingComment" placeholder="Optional comment to add with this save"></textarea></div>
+			<div class="modal-actions"><button (click)="submitSave()">Save</button><button class="ghost" (click)="showEditModal=false">Cancel</button></div>
+		</div>
+	</div>
+
+	<!-- View Comments Modal -->
+	<div *ngIf="showViewComments" class="modal">
+		<div class="modal-backdrop" (click)="showViewComments=false"></div>
+		<div class="modal-content">
+			<h3>Your Comments</h3>
+			<div *ngIf="myComments.length===0">No comments yet.</div>
+			<ul>
+				<li *ngFor="let c of myComments" class="comment-item">
+					<div class="comment-text">{{c.comment}}</div>
+					<div class="comment-meta">{{c.createdAt | date:'short'}}</div>
+				</li>
+			</ul>
+			<div style="margin-top:.8rem; text-align:right;">
+				<button class="ghost" (click)="showViewComments=false">Close</button>
+			</div>
+		</div>
+	</div>
+</main>

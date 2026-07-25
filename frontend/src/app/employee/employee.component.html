@@ -1,0 +1,20 @@
+<main class="page">
+  <a routerLink="/dashboard">← Dashboard</a>
+  <h1>Employee profiles</h1>
+  <section class="card">
+    <h2>{{ selectedId ? 'Update employee profile' : 'Create employee profile' }}</h2>
+    <p class="hint">Search users and managers by name or email. Options are fetched from the database only after two characters. A User can create only their own profile.</p>
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <label class="lookup">Search user<input type="search" placeholder="Type name or email" [value]="userSearchText" (input)="searchUsers($any($event.target).value)"><span class="suggestions" *ngIf="users.length"><button type="button" *ngFor="let user of users" (click)="selectUser(user)"><strong>{{ user.name }}</strong><small>{{ user.email }} · {{ user.role }}</small></button></span></label>
+      <label>Employee code<input formControlName="employeeCode" maxlength="20"></label>
+      <label>Department<input formControlName="department" maxlength="100"></label>
+      <label>Designation<input formControlName="designation" maxlength="100"></label>
+      <label>Phone<input formControlName="phone" inputmode="tel"></label>
+      <label class="lookup">Search manager<input type="search" placeholder="Type manager name or email" [value]="managerSearchText" (input)="searchManagers($any($event.target).value)"><span class="suggestions" *ngIf="managers.length"><button type="button" *ngFor="let manager of managers" (click)="selectManager(manager)"><strong>{{ manager.name }}</strong><small>{{ manager.email }} · {{ manager.role }}</small></button></span></label>
+      <label>Employment status<select formControlName="employmentStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+      <div class="actions"><button type="submit">{{ selectedId ? 'Update' : 'Create' }}</button><button type="button" class="secondary" (click)="reset()">Clear</button></div>
+    </form>
+    <p class="message" [class.error]="isError">{{ message }}</p>
+  </section>
+  <section class="card"><h2>Accessible employees</h2><p *ngIf="!employees.length" class="hint">No employee profiles are available for your role.</p><div class="employee" *ngFor="let employee of employees"><div><strong>{{ employee.name }}</strong><span>{{ employee.employeeCode }} · {{ employee.department }} · {{ employee.designation }}</span><span>Manager: {{ employee.managerName || 'Not assigned' }} · {{ employee.employmentStatus }}</span></div><div class="actions"><button type="button" class="secondary" (click)="edit(employee)">Edit</button><button type="button" class="danger" (click)="deactivate(employee)" [disabled]="employee.employmentStatus === 'inactive'">Deactivate</button></div></div></section>
+</main>

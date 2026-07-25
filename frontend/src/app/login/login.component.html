@@ -1,0 +1,16 @@
+<main class="card">
+	<h1>Welcome back</h1>
+	<p class="intro">Log in to continue to your account.</p>
+	<form [formGroup]="form" (ngSubmit)="submit()">
+		<div class="form-row">
+			<label><input type="radio" formControlName="role" value="user" /> User</label>
+			<label><input type="radio" formControlName="role" value="manager" /> Manager</label>
+		</div>
+		<label>Email address<input formControlName="email" type="email" autocomplete="email"></label>
+		<label>Password<input formControlName="password" type="password" autocomplete="current-password"></label>
+		<button type="submit">Log in</button>
+	</form>
+	<p class="register-prompt">New here? <a routerLink="/">Create an account</a>.</p>
+	<p class="register-prompt">Admin? <a routerLink="/admin/login">Admin login</a>.</p>
+	<p class="message">{{ message }}</p>
+</main>

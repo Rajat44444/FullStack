@@ -4,14 +4,39 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../auth.service';
 import { HttpClient } from '@angular/common/http';
 
-@Component({ selector: 'app-admin-login', imports: [ReactiveFormsModule, RouterLink], templateUrl: './admin-login.component.html', styleUrl: './admin-login.component.css', standalone: true })
+@Component({
+  selector: 'app-admin-login',
+  standalone: true,
+  imports: [ReactiveFormsModule, RouterLink],
+  templateUrl: './admin-login.component.html',
+  styleUrl: './admin-login.component.css',
+})
 export class AdminLoginComponent {
-  message = '';
-  private readonly formBuilder = inject(FormBuilder);
-  readonly form = this.formBuilder.nonNullable.group({ email: ['', [Validators.required, Validators.email]], password: ['', Validators.required] });
-  constructor(private readonly http: HttpClient, private readonly auth: AuthService, private readonly router: Router) {}
+  isLoading = false;
+  serverError = '';
+
+  private readonly fb = inject(FormBuilder);
+  readonly form = this.fb.nonNullable.group({
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', Validators.required],
+  });
+
+  constructor(
+    private readonly http: HttpClient,
+    private readonly auth: AuthService,
+    private readonly router: Router,
+  ) {}
+
+  get emailCtrl() { return this.form.controls.email; }
+  get passwordCtrl() { return this.form.controls.password; }
+
   submit(): void {
+    this.serverError = '';
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
-    this.http.post('/api/admin/login', this.form.getRawValue()).subscribe({ next: (res: any) => { this.auth.saveToken(res.token); void this.router.navigateByUrl('/admin/users'); }, error: (err: any) => this.message = err.error?.error || 'Admin login failed' });
+    this.isLoading = true;
+    this.http.post<{ token: string }>('/api/admin/login', this.form.getRawValue()).subscribe({
+      next: (res) => { this.isLoading = false; this.auth.saveToken(res.token); void this.router.navigateByUrl('/admin/users'); },
+      error: (err) => { this.isLoading = false; this.serverError = err.error?.error || 'Admin login failed. Please try again.'; },
+    });
   }
 }

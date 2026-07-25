@@ -1,7 +1,9 @@
 import jwt from 'jsonwebtoken';
 import { Request, Response, NextFunction } from 'express';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-key';
+const JWT_SECRET = process.env.JWT_SECRET || (process.env['NODE_ENV'] === 'production'
+  ? (() => { throw new Error('JWT_SECRET environment variable must be set in production'); })()
+  : 'dev-secret-key');
 
 interface JwtUser {
   id: number;

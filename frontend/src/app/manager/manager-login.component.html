@@ -1,1 +1,56 @@
-<main class="card"><h1>Manager login</h1><p class="intro">Sign in with your manager account.</p><form [formGroup]="form" (ngSubmit)="submit()"><label>Email address<input formControlName="email" type="email" autocomplete="email"></label><label>Password<input formControlName="password" type="password" autocomplete="current-password"></label><button type="submit">Log in as manager</button></form><p class="login-prompt"><a routerLink="/login">Back to user login</a></p><p class="message">{{ message }}</p></main>
+<main class="card">
+  <div class="manager-badge">
+    <svg class="briefcase-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+      <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+    </svg>
+    Manager Portal
+  </div>
+
+  <h1>Manager login</h1>
+  <p class="intro">Sign in with your manager account.</p>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="field">
+      <label for="email">Email address</label>
+      <input
+        id="email"
+        formControlName="email"
+        type="email"
+        autocomplete="email"
+        placeholder="manager@example.com"
+        [class.invalid]="emailCtrl.touched && emailCtrl.invalid"
+      />
+      @if (emailCtrl.touched && emailCtrl.hasError('required')) {
+        <small class="field-error">Email is required</small>
+      } @else if (emailCtrl.touched && emailCtrl.hasError('email')) {
+        <small class="field-error">Please enter a valid email address</small>
+      }
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <input
+        id="password"
+        formControlName="password"
+        type="password"
+        autocomplete="current-password"
+        placeholder="••••••••"
+        [class.invalid]="passwordCtrl.touched && passwordCtrl.invalid"
+      />
+      @if (passwordCtrl.touched && passwordCtrl.hasError('required')) {
+        <small class="field-error">Password is required</small>
+      }
+    </div>
+
+    @if (serverError) {
+      <p class="server-error" role="alert">{{ serverError }}</p>
+    }
+
+    <button type="submit" class="submit-btn" [disabled]="isLoading">
+      {{ isLoading ? 'Signing in…' : 'Log in as manager' }}
+    </button>
+  </form>
+
+  <p class="back-link"><a routerLink="/login">← Back to user login</a></p>
+</main>

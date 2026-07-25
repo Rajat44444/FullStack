@@ -1,42 +1,115 @@
 import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
-import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { AgGridAngular } from 'ag-grid-angular';
+import type { ColDef, GridApi, GridReadyEvent, SortChangedEvent, CellClickedEvent } from 'ag-grid-community';
 import { AuthService } from '../auth.service';
 import { TasksService } from '../tasks/tasks.service';
+import { ToastService } from '../toast/toast.service';
 import { firstValueFrom } from 'rxjs';
 
-@Component({ selector: 'app-dashboard', imports: [RouterLink, CommonModule, FormsModule], templateUrl: './dashboard.component.html', styleUrl: './dashboard.component.css' })
+@Component({
+  selector: 'app-dashboard',
+  standalone: true,
+  imports: [CommonModule, FormsModule, AgGridAngular],
+  templateUrl: './dashboard.component.html',
+  styleUrl: './dashboard.component.css',
+})
 export class DashboardComponent implements OnInit {
   name = '';
   userId: number | null = null;
   tasks: any[] = [];
-  // pagination
+  isLoading = false;
+
+  search = '';
+  filterStatus = '';
+  filterPriority = '';
+  sortBy = 'createdAt';
+  sortDir = 'DESC';
+
   page = 1;
   pageSize = 10;
   total = 0;
+
+  gridApi: GridApi | null = null;
+
+  readonly defaultColDef: ColDef = { resizable: true };
+
+  readonly colDefs: ColDef[] = [
+    { headerName: '#', field: 'id', width: 60, sortable: false },
+    {
+      headerName: 'Title', field: 'title', flex: 2, sortable: true,
+      cellRenderer: (p: any) => {
+        const title = (p.data?.title || '').replace(/</g, '&lt;');
+        const desc = (p.data?.description || '').replace(/</g, '&lt;');
+        return `<div style="line-height:1.4;padding:6px 0">
+          <div style="font-weight:500;color:#0f172a">${title}</div>
+          ${desc ? `<div style="font-size:0.78rem;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px">${desc}</div>` : ''}
+        </div>`;
+      },
+    },
+    {
+      headerName: 'Priority', field: 'priority', width: 110, sortable: true,
+      cellRenderer: (p: any) => {
+        const v = p.value || '';
+        const s: Record<string, string> = {
+          high:   'background:#fee2e2;color:#991b1b',
+          medium: 'background:#fef9c3;color:#854d0e',
+          low:    'background:#f0fdf4;color:#166534',
+        };
+        return `<span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:0.78rem;font-weight:600;text-transform:capitalize;${s[v] || s['medium']}">${v}</span>`;
+      },
+    },
+    {
+      headerName: 'Due Date', field: 'dueDate', width: 120, sortable: true,
+      valueFormatter: (p: any) => p.value || '—',
+    },
+    {
+      headerName: 'Status', field: 'status', width: 140, sortable: true,
+      cellRenderer: (p: any) => {
+        const v = p.value || 'open';
+        const map: Record<string, { s: string; label: string }> = {
+          'open':        { s: 'background:#e0f2fe;color:#0369a1',  label: 'Open' },
+          'in-progress': { s: 'background:#fef9c3;color:#92400e',  label: 'In Progress' },
+          'completed':   { s: 'background:#dcfce7;color:#166534',  label: 'Completed' },
+        };
+        const { s, label } = map[v] ?? map['open'];
+        return `<span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:0.78rem;font-weight:600;${s}">${label}</span>`;
+      },
+    },
+    {
+      headerName: 'Actions', sortable: false, width: 175, suppressSizeToFit: true,
+      cellRenderer: (p: any) => {
+        const id = p.data?.id;
+        return `<div style="display:flex;gap:6px;align-items:center;height:100%">
+          <button class="ag-action" data-action="update" data-id="${id}"
+            style="padding:4px 10px;border-radius:6px;font-size:0.8rem;font-weight:600;cursor:pointer;border:none;background:#f0fdf4;color:#15803d;font-family:inherit">Update</button>
+          <button class="ag-action" data-action="comments" data-id="${id}"
+            style="padding:4px 10px;border-radius:6px;font-size:0.8rem;font-weight:600;cursor:pointer;border:none;background:#f1f5f9;color:#475569;font-family:inherit">Comments</button>
+        </div>`;
+      },
+    },
+  ];
+
   showEditModal = false;
-  // pending edit state
   editTaskId: number | null = null;
   pendingStatus: string | null = null;
   pendingComment = '';
-  // which field to focus when opening modal: 'status' | 'comment' | null
-  editFocus: 'status' | 'comment' | null = null;
-  // view comments modal
   showViewComments = false;
   myComments: Array<{ id: number; comment: string; createdAt?: string }> = [];
 
-  constructor(private readonly auth: AuthService, private readonly router: Router, private readonly tasksService: TasksService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly router: Router,
+    private readonly tasksService: TasksService,
+    private readonly toast: ToastService,
+  ) {}
 
   ngOnInit(): void {
     if (!this.auth.token()) { void this.router.navigateByUrl('/login'); return; }
     this.auth.currentUser().subscribe({
-      next: ({ user }) => {
-        this.name = user.name;
-        this.userId = user.id;
-        this.loadTasks();
-      },
+      next: ({ user }) => { this.name = user.name; this.userId = user.id; this.loadTasks(); },
       error: () => { this.auth.logout(); void this.router.navigateByUrl('/login'); },
     });
   }
@@ -44,72 +117,122 @@ export class DashboardComponent implements OnInit {
   logout(): void { this.auth.logout(); void this.router.navigateByUrl('/login'); }
 
   loadTasks(): void {
-    const params: any = { page: String(this.page), pageSize: String(this.pageSize) };
-    this.tasksService.list(params).subscribe({ next: (res: any) => {
-      const all = res.tasks || res || [];
-      this.total = res.total || 0;
-      if (this.userId) this.tasks = all; else this.tasks = all;
-    }, error: () => { this.tasks = []; } });
+    this.isLoading = true;
+    const params: any = {
+      page: String(this.page),
+      pageSize: String(this.pageSize),
+      sortBy: this.sortBy,
+      sortDir: this.sortDir,
+    };
+    if (this.search) params['search'] = this.search;
+    if (this.filterStatus) params['status'] = this.filterStatus;
+    if (this.filterPriority) params['priority'] = this.filterPriority;
+    this.tasksService.list(params).subscribe({
+      next: (res: any) => {
+        this.tasks = res.tasks || res || [];
+        this.total = res.total || 0;
+        this.isLoading = false;
+      },
+      error: () => { this.tasks = []; this.isLoading = false; },
+    });
   }
 
-  openEditModal(task: any, focus: 'status' | 'comment' = 'status'): void {
+  applyFilters(): void { this.page = 1; this.loadTasks(); }
+
+  onGridReady(params: GridReadyEvent): void { this.gridApi = params.api; }
+
+  onSortChanged(event: SortChangedEvent): void {
+    const sorted = event.api.getColumnState().find(s => s.sort != null);
+    if (sorted) {
+      this.sortBy = sorted.colId;
+      this.sortDir = sorted.sort === 'asc' ? 'ASC' : 'DESC';
+    } else {
+      this.sortBy = 'createdAt';
+      this.sortDir = 'DESC';
+    }
+    this.page = 1;
+    this.loadTasks();
+  }
+
+  onCellClicked(event: CellClickedEvent): void {
+    const target = event.event?.target as HTMLElement;
+    if (!target) return;
+    const btn = target.closest('[data-action]') as HTMLElement;
+    if (!btn) return;
+    const action = btn.getAttribute('data-action');
+    const task = event.data;
+    if (action === 'update') this.openEditModal(task);
+    if (action === 'comments') this.viewComments(task);
+  }
+
+  prevPage(): void { if (this.page > 1) { this.page--; this.loadTasks(); } }
+  nextPage(): void { if (this.page < this.totalPages) { this.page++; this.loadTasks(); } }
+  get totalPages(): number { return Math.max(1, Math.ceil(this.total / this.pageSize)); }
+  changePageSize(size: number): void { this.pageSize = size; this.page = 1; this.loadTasks(); }
+
+  openEditModal(task: any): void {
     this.editTaskId = task.id;
-    this.pendingStatus = task.status || 'new';
+    this.pendingStatus = task.status || 'open';
     this.pendingComment = '';
-    this.editFocus = focus;
     this.showEditModal = true;
   }
 
   async submitSave(): Promise<void> {
     if (!this.editTaskId) return;
-    const task = this.tasks.find((t) => t.id === this.editTaskId);
-    if (!task) return alert('Task not found');
+    const task = this.tasks.find(t => t.id === this.editTaskId);
+    if (!task) { this.toast.error('Task not found'); return; }
 
     const actions: Promise<any>[] = [];
-    // if status changed, call updateStatus
     if (this.pendingStatus !== null && this.pendingStatus !== task.status) {
       actions.push(firstValueFrom(this.tasksService.updateStatus(task.id, this.pendingStatus)));
     }
-    // if comment provided, call addComment
-    if (this.pendingComment && this.pendingComment.trim().length) {
+    if (this.pendingComment?.trim().length) {
       actions.push(firstValueFrom(this.tasksService.addComment(task.id, this.pendingComment.trim())));
     }
 
+    if (!actions.length) { this.showEditModal = false; return; }
+
     try {
       await Promise.all(actions);
-      // refresh local task list so UI matches server
       this.loadTasks();
-      alert('Details saved successfully');
+      this.toast.success('Task updated successfully');
       this.showEditModal = false;
       this.editTaskId = null;
       this.pendingStatus = null;
       this.pendingComment = '';
-      this.editFocus = null;
     } catch (err: any) {
-      alert(err?.error?.error || 'Unable to save changes');
+      this.toast.error(err?.error?.error || 'Unable to save changes');
     }
   }
 
   viewComments(task: any): void {
-    if (!task || !task.id) return;
-    this.tasksService.comments(task.id).subscribe({ next: (res: any) => {
-      const all = res.comments || [];
-      // show only comments by this user
-      this.myComments = (all || []).filter((c: any) => Number(c.userId) === Number(this.userId)).map((c: any) => ({ id: c.id, comment: c.comment, createdAt: c.createdAt || c.createdAt }));
-      this.showViewComments = true;
-    }, error: () => { this.myComments = []; this.showViewComments = true; } });
+    if (!task?.id) return;
+    this.tasksService.comments(task.id).subscribe({
+      next: (res: any) => {
+        const all = res.comments || [];
+        this.myComments = all
+          .filter((c: any) => Number(c.userId) === Number(this.userId))
+          .map((c: any) => ({ id: c.id, comment: c.comment, createdAt: c.createdAt }));
+        this.showViewComments = true;
+      },
+      error: () => { this.myComments = []; this.showViewComments = true; },
+    });
   }
 
   statusOptionsForEdit(): string[] {
-    const task = this.tasks.find((t) => t.id === this.editTaskId);
-    const current = task ? (task.status || 'new') : (this.pendingStatus || 'new');
+    const task = this.tasks.find(t => t.id === this.editTaskId);
+    const current = task ? (task.status || 'open') : (this.pendingStatus || 'open');
     const transitions: Record<string, string[]> = {
-      'new': ['in-progress', 'completed'],
+      'open': ['in-progress', 'completed'],
       'in-progress': ['completed'],
       'completed': [],
     };
-    const options = [current, ...(transitions[current] || [])];
-    // ensure uniqueness and keep order
-    return Array.from(new Set(options));
+    return Array.from(new Set([current, ...(transitions[current] || [])]));
+  }
+
+  statusLabel(s: string): string {
+    if (s === 'open') return 'Open';
+    if (s === 'in-progress') return 'In Progress';
+    return 'Completed';
   }
 }

@@ -1,2 +1,123 @@
-/* admin login styles - intentionally minimal */
-.card { padding: 16px; max-width: 540px; margin: 20px auto; }
+:host {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  background: #f8fafc;
+}
+
+.card {
+  width: min(100%, 420px);
+  padding: 2.25rem 2rem;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.12);
+  border-top: 4px solid #dc2626;
+}
+
+/* Admin badge */
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 20px;
+  margin-bottom: 1rem;
+  border: 1px solid #fecaca;
+}
+
+.shield-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+h1 { margin: 0 0 0.4rem; font-size: 1.6rem; color: #0f172a; }
+.intro { color: #64748b; margin: 0 0 1.75rem; font-size: 0.9rem; }
+
+form { display: grid; gap: 1rem; }
+
+.field { display: grid; gap: 5px; }
+.field label { font-size: 0.875rem; font-weight: 600; color: #374151; }
+
+.field input {
+  width: 100%;
+  padding: 0.72rem 0.875rem;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 9px;
+  font-size: 0.95rem;
+  font-family: inherit;
+  box-sizing: border-box;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  background: #fafafa;
+}
+.field input:focus {
+  outline: none;
+  border-color: #dc2626;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
+}
+.field input.invalid {
+  border-color: #ef4444;
+  background: #fff5f5;
+}
+.field input::placeholder { color: #94a3b8; }
+
+.field-error {
+  color: #dc2626;
+  font-size: 0.8rem;
+  margin-top: 1px;
+}
+
+.server-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  color: #991b1b;
+  padding: 0.65rem 0.875rem;
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.submit-btn {
+  width: 100%;
+  padding: 0.8rem;
+  background: #dc2626;
+  color: #fff;
+  border: none;
+  border-radius: 9px;
+  font-size: 0.975rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+  margin-top: 0.25rem;
+  letter-spacing: 0.01em;
+}
+.submit-btn:hover:not(:disabled) {
+  background: #b91c1c;
+}
+.submit-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.submit-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.back-link {
+  margin: 1.5rem 0 0;
+  text-align: center;
+  font-size: 0.875rem;
+}
+.back-link a {
+  color: #64748b;
+  text-decoration: none;
+  font-weight: 500;
+}
+.back-link a:hover { color: #dc2626; }

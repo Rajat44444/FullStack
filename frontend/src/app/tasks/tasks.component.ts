@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TasksService } from './tasks.service';
+import { ToastService } from '../toast/toast.service';
 import { AuthService } from '../auth.service';
 
 @Component({
@@ -9,26 +10,33 @@ import { AuthService } from '../auth.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './tasks.component.html',
-  styleUrls: ['./tasks.component.css']
+  styleUrls: ['./tasks.component.css'],
 })
 export class TasksComponent implements OnInit {
-  columnDefs = [
-    { field: 'id', headerName: 'ID', width: 80 },
-    { field: 'title', headerName: 'Title', flex: 1 },
-    { field: 'description', headerName: 'Description', flex: 2 },
-    { field: 'priority', headerName: 'Priority', width: 120 },
-    { field: 'status', headerName: 'Status', width: 140 },
-    { field: 'dueDate', headerName: 'Due Date', width: 160 },
-    { field: 'assignedTo', headerName: 'Assigned To', width: 140 },
-    { headerName: 'Actions', width: 240 }
-  ];
   rowData: any[] = [];
-  // modal form state
+  isLoading = false;
+
+  // Task create/edit modal
   showForm = false;
   formMode: 'create' | 'edit' = 'create';
   formModel: any = { title: '', description: '', priority: 'medium', dueDate: '', assignedTo: undefined };
   editingId: number | null = null;
-  // query/pagination
+
+  // Status change modal
+  showStatusModal = false;
+  statusModalTaskId: number | null = null;
+  statusModalValue = 'open';
+
+  // Comment modal
+  showCommentModal = false;
+  commentModalTaskId: number | null = null;
+  commentText = '';
+
+  // Audit modal
+  showAuditModal = false;
+  auditLogs: any[] = [];
+
+  // Filters & pagination
   search = '';
   statusFilter = '';
   priorityFilter = '';
@@ -36,88 +44,127 @@ export class TasksComponent implements OnInit {
   pageSize = 10;
   total = 0;
 
-  constructor(private readonly tasks: TasksService, private readonly auth: AuthService) {}
+  constructor(
+    private readonly tasks: TasksService,
+    private readonly toast: ToastService,
+    private readonly auth: AuthService,
+  ) {}
+
+  get isUser(): boolean { return this.auth.role() === 'user'; }
+  get canManage(): boolean { return this.auth.role() === 'manager' || this.auth.role() === 'admin'; }
+  get isAdmin(): boolean { return this.auth.role() === 'admin'; }
 
   ngOnInit(): void { this.load(); }
 
   todayString(): string {
     const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   load(): void {
+    this.isLoading = true;
     const params: any = { page: this.page, pageSize: this.pageSize };
-    if (this.search) params.search = this.search;
-    if (this.statusFilter) params.status = this.statusFilter;
-    if (this.priorityFilter) params.priority = this.priorityFilter;
-    this.tasks.list(params).subscribe({ next: (res) => { this.rowData = res.tasks || []; this.total = res.total || 0; }, error: () => alert('Unable to load tasks') });
+    if (this.search) params['search'] = this.search;
+    if (this.statusFilter) params['status'] = this.statusFilter;
+    if (this.priorityFilter) params['priority'] = this.priorityFilter;
+    this.tasks.list(params).subscribe({
+      next: (res) => { this.rowData = res.tasks || []; this.total = res.total || 0; this.isLoading = false; },
+      error: () => { this.toast.error('Unable to load tasks'); this.isLoading = false; },
+    });
   }
 
-  actionRenderer(params: any) {
-    return `<div style="display:flex;gap:8px;align-items:center;">
-      <button class="btn-edit" data-action="edit">Edit</button>
-      <button class="btn-change" data-action="change">Change Status</button>
-      <button class="btn-audit" data-action="audit">Audit</button>
-      <button class="btn-delete" data-action="delete">Delete</button>
-      <button class="btn-comment" data-action="comment">Comment</button>
-    </div>`;
-  }
-
-  changeStatus(id: number): void {
-    const status = prompt('Enter status (open, in_progress, completed):');
-    if (!status) return;
-    this.tasks.updateStatus(id, status).subscribe({ next: () => { alert('Status updated'); this.load(); }, error: (err) => alert(err.error?.error || 'Unable to update status') });
-  }
-
-  showAudit(id: number): void {
-    this.tasks.audit(id).subscribe({ next: ({ audit }) => { alert(JSON.stringify(audit, null, 2)); }, error: () => alert('Unable to fetch audit') });
-  }
+  // ── Create / Edit ──────────────────────────────────────────────────────────
 
   openCreate(): void {
-    this.formMode = 'create'; this.showForm = true; this.editingId = null;
+    this.formMode = 'create';
+    this.editingId = null;
     this.formModel = { title: '', description: '', priority: 'medium', dueDate: '', assignedTo: undefined };
+    this.showForm = true;
+  }
+
+  editTask(id: number): void {
+    const found = this.rowData.find(r => r.id === id);
+    if (!found) { this.toast.error('Task not found'); return; }
+    this.formMode = 'edit';
+    this.editingId = id;
+    this.formModel = { title: found.title, description: found.description, priority: found.priority || 'medium', dueDate: found.dueDate || '', assignedTo: found.assignedTo };
+    this.showForm = true;
   }
 
   submitForm(): void {
-    if (!this.formModel.title || this.formModel.title.trim().length < 3) return alert('Title required (min 3 chars)');
+    if (!this.formModel.title || this.formModel.title.trim().length < 3) { this.toast.error('Title required (min 3 chars)'); return; }
     if (this.formMode === 'create') {
-      if (!this.formModel.description || this.formModel.description.trim().length < 5) return alert('Description required (min 5 chars)');
-      if (!this.formModel.priority) return alert('Priority is required');
-      if (!this.formModel.dueDate) return alert('Due date is required');
-      const today = this.todayString();
-      if (this.formModel.dueDate < today) return alert('Due date cannot be in the past');
-      if (!this.formModel.assignedTo) return alert('Please assign the task to a valid user');
-      this.tasks.create(this.formModel).subscribe({ next: () => { alert('Task created'); this.showForm = false; this.load(); }, error: (err) => alert(err.error?.error || 'Unable to create task') });
+      if (!this.formModel.description || this.formModel.description.trim().length < 5) { this.toast.error('Description required (min 5 chars)'); return; }
+      if (!this.formModel.dueDate) { this.toast.error('Due date is required'); return; }
+      if (this.formModel.dueDate < this.todayString()) { this.toast.error('Due date cannot be in the past'); return; }
+      if (!this.formModel.assignedTo) { this.toast.error('Please assign the task to a valid user ID'); return; }
+      this.tasks.create(this.formModel).subscribe({
+        next: () => { this.toast.success('Task created'); this.showForm = false; this.load(); },
+        error: (err) => this.toast.error(err.error?.error || 'Unable to create task'),
+      });
     } else if (this.formMode === 'edit' && this.editingId) {
-      this.tasks.update(this.editingId, this.formModel).subscribe({ next: () => { alert('Task updated'); this.showForm = false; this.load(); }, error: (err) => alert(err.error?.error || 'Unable to update task') });
+      this.tasks.update(this.editingId, this.formModel).subscribe({
+        next: () => { this.toast.success('Task updated'); this.showForm = false; this.load(); },
+        error: (err) => this.toast.error(err.error?.error || 'Unable to update task'),
+      });
     }
   }
 
   cancelForm(): void { this.showForm = false; }
 
-  editTask(id: number): void {
-    // open modal and load existing task
-    const found = this.rowData.find(r => r.id === id);
-    if (!found) return alert('Task not found');
-    this.formMode = 'edit'; this.editingId = id; this.showForm = true;
-    this.formModel = { title: found.title, description: found.description, priority: found.priority || 'medium', dueDate: found.dueDate || '', assignedTo: found.assignedTo || undefined };
-  }
-
   deleteTask(id: number): void {
-    if (!confirm('Delete this task?')) return;
-    this.tasks.delete(id).subscribe({ next: () => { alert('Deleted'); this.load(); }, error: (err) => alert(err.error?.error || 'Unable to delete task') });
+    if (!confirm('Delete this task? This cannot be undone.')) return;
+    this.tasks.delete(id).subscribe({
+      next: () => { this.toast.success('Task deleted'); this.load(); },
+      error: (err) => this.toast.error(err.error?.error || 'Unable to delete task'),
+    });
   }
 
-  commentTask(id: number): void {
-    const text = prompt('Add comment:');
-    if (!text) return;
-    this.tasks.addComment(id, text).subscribe({ next: () => { alert('Comment added'); }, error: (err) => alert(err.error?.error || 'Unable to add comment') });
+  // ── Status change modal ────────────────────────────────────────────────────
+
+  openStatusModal(id: number): void {
+    const task = this.rowData.find(r => r.id === id);
+    this.statusModalTaskId = id;
+    this.statusModalValue = task?.status || 'new';
+    this.showStatusModal = true;
   }
 
-  // pagination controls
+  confirmStatusChange(): void {
+    if (!this.statusModalTaskId) return;
+    this.tasks.updateStatus(this.statusModalTaskId, this.statusModalValue).subscribe({
+      next: () => { this.toast.success('Status updated'); this.showStatusModal = false; this.load(); },
+      error: (err) => this.toast.error(err.error?.error || 'Unable to update status'),
+    });
+  }
+
+  // ── Comment modal ──────────────────────────────────────────────────────────
+
+  openCommentModal(id: number): void {
+    this.commentModalTaskId = id;
+    this.commentText = '';
+    this.showCommentModal = true;
+  }
+
+  confirmComment(): void {
+    if (!this.commentModalTaskId || !this.commentText.trim()) { this.toast.error('Comment cannot be empty'); return; }
+    this.tasks.addComment(this.commentModalTaskId, this.commentText.trim()).subscribe({
+      next: () => { this.toast.success('Comment added'); this.showCommentModal = false; },
+      error: (err) => this.toast.error(err.error?.error || 'Unable to add comment'),
+    });
+  }
+
+  // ── Audit modal ────────────────────────────────────────────────────────────
+
+  showAudit(id: number): void {
+    this.tasks.audit(id).subscribe({
+      next: ({ audit }) => { this.auditLogs = audit || []; this.showAuditModal = true; },
+      error: () => this.toast.error('Unable to fetch audit log'),
+    });
+  }
+
+  // ── Pagination ─────────────────────────────────────────────────────────────
+
   prevPage(): void { if (this.page > 1) { this.page--; this.load(); } }
   nextPage(): void { if (this.page * this.pageSize < this.total) { this.page++; this.load(); } }
+  get totalPages(): number { return Math.max(1, Math.ceil(this.total / this.pageSize)); }
 }

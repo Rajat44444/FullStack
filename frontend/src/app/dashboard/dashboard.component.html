@@ -1,75 +1,154 @@
-<header><p>Welcome {{ name }}</p></header>
-<main>
-	<div class="toolbar">
-		<div class="title-row">
-			<h2>Your Tasks</h2>
-			<div class="actions"><button class="ghost" (click)="logout()">Log out</button></div>
-		</div>
-	</div>
+<div class="shell">
+  <!-- Top Nav -->
+  <nav class="topnav">
+    <div class="topnav-brand">
+      <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 11l3 3L22 4"/>
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+      </svg>
+      <span class="brand-name">Task Manager</span>
+      <span class="user-badge">User</span>
+    </div>
+    <div class="topnav-right">
+      <span class="user-name">{{ name }}</span>
+      <button class="logout-btn" (click)="logout()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16,17 21,12 16,7"/>
+          <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+        Logout
+      </button>
+    </div>
+  </nav>
 
-	<div *ngIf="(tasks || []).length === 0" class="empty">No tasks assigned to you.</div>
+  <!-- Content -->
+  <main class="page-content">
+    <div class="card">
+      <!-- Card Header -->
+      <div class="card-header">
+        <div>
+          <h2>My Tasks</h2>
+          <p class="muted">Tasks assigned to you</p>
+        </div>
+        <span class="total-badge">{{ total }} task{{ total !== 1 ? 's' : '' }}</span>
+      </div>
 
-	<table *ngIf="(tasks || []).length > 0" class="tasks-table card">
-		<thead>
-			<tr>
-				<th>Title</th>
-				<th>Description</th>
-				<th>Priority</th>
-				<th>Due Date</th>
-				<th>Status</th>
-				<th>Actions</th>
-			</tr>
-		</thead>
-		<tbody>
-			<tr *ngFor="let t of tasks">
-				<td>{{t.title}}</td>
-				<td>{{t.description}}</td>
-				<td>{{t.priority}}</td>
-				<td>{{t.dueDate || t.due_date || '-'}}</td>
-				<td><span class="status-badge {{ (t.status || 'new') }}">{{ t.status || 'new' }}</span></td>
-				<td>
-					<button class="small" (click)="openEditModal(t)">Edit</button>
-					<button class="ghost" (click)="viewComments(t)">View</button>
-				</td>
-			</tr>
-		</tbody>
-	</table>
+      <!-- Filters -->
+      <div class="filters-bar">
+        <input
+          class="search-input"
+          type="search"
+          placeholder="Search title or description…"
+          [(ngModel)]="search"
+          (keyup.enter)="applyFilters()"
+        />
+        <select class="filter-select" [(ngModel)]="filterStatus" (change)="applyFilters()">
+          <option value="">All Status</option>
+          <option value="open">Open</option>
+          <option value="in-progress">In Progress</option>
+          <option value="completed">Completed</option>
+        </select>
+        <select class="filter-select" [(ngModel)]="filterPriority" (change)="applyFilters()">
+          <option value="">All Priority</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+        <button class="btn-search" (click)="applyFilters()">Search</button>
+      </div>
 
-	<div class="pagination" *ngIf="total > pageSize">
-		<button (click)="page>1 && (page = page-1) && loadTasks()" [disabled]="page<=1">Prev</button>
-		<span>Page {{page}} / {{ Math.max(1, Math.ceil(total / pageSize)) }} ({{total}})</span>
-		<button (click)="(page * pageSize < total) && (page = page+1) && loadTasks()" [disabled]="page * pageSize >= total">Next</button>
-	</div>
+      @if (isLoading) {
+        <div class="state-msg">Loading tasks…</div>
+      } @else if (tasks.length === 0) {
+        <div class="state-msg">No tasks assigned to you.</div>
+      } @else {
+        <ag-grid-angular
+          class="ag-theme-quartz tasks-grid"
+          [rowData]="tasks"
+          [columnDefs]="colDefs"
+          [defaultColDef]="defaultColDef"
+          [domLayout]="'autoHeight'"
+          [rowHeight]="52"
+          [suppressCellFocus]="true"
+          [suppressMovableColumns]="true"
+          (gridReady)="onGridReady($event)"
+          (sortChanged)="onSortChanged($event)"
+          (cellClicked)="onCellClicked($event)"
+        />
+      }
 
-	<div class="modal" *ngIf="showEditModal">
-		<div class="modal-backdrop" (click)="showEditModal=false"></div>
-		<div class="modal-content">
-			<h3>Edit Task</h3>
-			<div class="form-row"><label>Status</label>
-				<select [(ngModel)]="pendingStatus">
-					<option *ngFor="let s of statusOptionsForEdit()" [value]="s">{{s}}</option>
-				</select>
-			</div>
-			<div class="form-row"><label>Add comment</label><textarea [(ngModel)]="pendingComment" placeholder="Optional comment to add with this save"></textarea></div>
-			<div class="modal-actions"><button (click)="submitSave()">Save</button><button class="ghost" (click)="showEditModal=false">Cancel</button></div>
-		</div>
-	</div>
+      @if (!isLoading) {
+        <div class="pagination">
+          <button class="page-btn" (click)="prevPage()" [disabled]="page <= 1">← Prev</button>
+          <span class="page-info">Page {{ page }} / {{ totalPages }} &nbsp;·&nbsp; {{ total }} total</span>
+          <button class="page-btn" (click)="nextPage()" [disabled]="page >= totalPages">Next →</button>
+          <select class="page-size-select" (change)="changePageSize(+$any($event.target).value)" [value]="pageSize">
+            <option value="5">5 / page</option>
+            <option value="10">10 / page</option>
+            <option value="25">25 / page</option>
+          </select>
+        </div>
+      }
+    </div>
+  </main>
+</div>
 
-	<!-- View Comments Modal -->
-	<div *ngIf="showViewComments" class="modal">
-		<div class="modal-backdrop" (click)="showViewComments=false"></div>
-		<div class="modal-content">
-			<h3>Your Comments</h3>
-			<div *ngIf="myComments.length===0">No comments yet.</div>
-			<ul>
-				<li *ngFor="let c of myComments" class="comment-item">
-					<div class="comment-text">{{c.comment}}</div>
-					<div class="comment-meta">{{c.createdAt | date:'short'}}</div>
-				</li>
-			</ul>
-			<div style="margin-top:.8rem; text-align:right;">
-				<button class="ghost" (click)="showViewComments=false">Close</button>
-			</div>
-		</div>
-	</div>
-</main>
+<!-- Update Status / Comment Modal -->
+@if (showEditModal) {
+  <div class="modal-overlay" (click)="showEditModal = false">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Update Task</h3>
+        <button class="modal-close" (click)="showEditModal = false">✕</button>
+      </div>
+      <div class="modal-form">
+        <div class="field">
+          <label>Status</label>
+          <select [(ngModel)]="pendingStatus">
+            @for (s of statusOptionsForEdit(); track s) {
+              <option [value]="s">{{ statusLabel(s) }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label>Add comment (optional)</label>
+          <textarea [(ngModel)]="pendingComment" placeholder="Leave a note…" rows="3"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-cancel" (click)="showEditModal = false">Cancel</button>
+          <button class="btn-save" (click)="submitSave()">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- My Comments Modal -->
+@if (showViewComments) {
+  <div class="modal-overlay" (click)="showViewComments = false">
+    <div class="modal-box modal-box--sm" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>My Comments</h3>
+        <button class="modal-close" (click)="showViewComments = false">✕</button>
+      </div>
+      <div class="modal-form">
+        @if (myComments.length === 0) {
+          <div class="state-msg-sm">No comments yet.</div>
+        } @else {
+          <ul class="comment-list">
+            @for (c of myComments; track c.id) {
+              <li class="comment-item">
+                <p class="comment-text">{{ c.comment }}</p>
+                <span class="comment-meta">{{ c.createdAt | date:'short' }}</span>
+              </li>
+            }
+          </ul>
+        }
+        <div class="modal-actions">
+          <button class="btn-cancel" (click)="showViewComments = false">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

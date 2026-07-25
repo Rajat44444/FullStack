@@ -1,0 +1,50 @@
+<div class="admin-wrap">
+  <div class="admin-header">
+    <h2>User Management</h2>
+    <p class="muted">Manage user roles and account statuses</p>
+  </div>
+
+  <div *ngIf="isLoading" class="loading">Loading users…</div>
+
+  <div *ngIf="!isLoading && users.length === 0" class="empty">No users found.</div>
+
+  <div *ngIf="!isLoading && users.length > 0" class="table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Email</th>
+          <th>Role</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let u of users">
+          <td>{{ u.id }}</td>
+          <td>{{ u.name }}</td>
+          <td>{{ u.email }}</td>
+          <td>
+            <select [(ngModel)]="u.role" class="inline-select">
+              <option value="user">User</option>
+              <option value="manager">Manager</option>
+              <option value="admin">Admin</option>
+            </select>
+          </td>
+          <td>
+            <select [(ngModel)]="u.status" class="inline-select">
+              <option value="pending">Pending</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </td>
+          <td>
+            <button class="btn-sm" (click)="update(u)">Save</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

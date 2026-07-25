@@ -1,0 +1,44 @@
+<div class="audit-wrap">
+  <!-- Header -->
+  <div class="page-header">
+    <div>
+      <h2>Audit Logs</h2>
+      <p class="muted">Track all entity changes across the system</p>
+    </div>
+    <span class="total-badge">{{ total }} record{{ total !== 1 ? 's' : '' }}</span>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters-bar">
+    <select class="filter-select" [(ngModel)]="entityType">
+      <option value="">All Types</option>
+      <option value="task">Task</option>
+      <option value="user">User</option>
+      <option value="task_comment">Comment</option>
+    </select>
+    <input class="filter-input" placeholder="Entity ID (optional)" [(ngModel)]="entityId" type="number" (keyup.enter)="load()" />
+    <button class="btn-search" (click)="load()">Search</button>
+  </div>
+
+  @if (isLoading) {
+    <div class="state-msg">Loading logs…</div>
+  } @else if (logs.length === 0) {
+    <div class="state-msg">No audit logs found.</div>
+  } @else {
+    <ag-grid-angular
+      class="ag-theme-quartz audit-grid"
+      [rowData]="logs"
+      [columnDefs]="colDefs"
+      [defaultColDef]="defaultColDef"
+      [domLayout]="'autoHeight'"
+      [rowHeight]="48"
+      [pagination]="true"
+      [paginationPageSize]="10"
+      [paginationPageSizeSelector]="[10, 25, 50]"
+      [suppressCellFocus]="true"
+      [suppressMovableColumns]="true"
+      [tooltipShowDelay]="300"
+      (gridReady)="onGridReady($event)"
+    />
+  }
+</div>

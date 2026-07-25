@@ -1,78 +1,190 @@
 <div class="tasks-wrapper">
-  <h2>Tasks</h2>
-  <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center;">
-    <button (click)="openCreate()">Create Task</button>
-    <input placeholder="Search" [(ngModel)]="search" (keyup.enter)="load()" />
-    <select [(ngModel)]="statusFilter" (change)="load()">
-      <option value="">All Status</option>
-      <option value="open">Open</option>
-      <option value="in_progress">In Progress</option>
-      <option value="completed">Completed</option>
-    </select>
-    <select [(ngModel)]="priorityFilter" (change)="load()">
-      <option value="">All Priority</option>
-      <option value="low">Low</option>
-      <option value="medium">Medium</option>
-      <option value="high">High</option>
-    </select>
-  </div>
-  <div style="width:100%;">
-    <table style="width:100%;border-collapse:collapse;">
-      <thead>
-        <tr>
-          <th style="border:1px solid #ddd;padding:8px">ID</th>
-          <th style="border:1px solid #ddd;padding:8px">Title</th>
-          <th style="border:1px solid #ddd;padding:8px">Description</th>
-          <th style="border:1px solid #ddd;padding:8px">Priority</th>
-          <th style="border:1px solid #ddd;padding:8px">Status</th>
-          <th style="border:1px solid #ddd;padding:8px">Due Date</th>
-          <th style="border:1px solid #ddd;padding:8px">Assigned To</th>
-          <th style="border:1px solid #ddd;padding:8px">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let row of rowData">
-          <td style="border:1px solid #ddd;padding:8px">{{row.id}}</td>
-          <td style="border:1px solid #ddd;padding:8px">{{row.title}}</td>
-          <td style="border:1px solid #ddd;padding:8px">{{row.description}}</td>
-          <td style="border:1px solid #ddd;padding:8px">{{row.priority}}</td>
-          <td style="border:1px solid #ddd;padding:8px">{{row.status}}</td>
-          <td style="border:1px solid #ddd;padding:8px">{{row.dueDate}}</td>
-          <td style="border:1px solid #ddd;padding:8px">{{row.assignedTo}}</td>
-          <td style="border:1px solid #ddd;padding:8px">
-            <button (click)="editTask(row.id)">Edit</button>
-            <button (click)="changeStatus(row.id)">Change Status</button>
-            <button (click)="showAudit(row.id)">Audit</button>
-            <button (click)="deleteTask(row.id)">Delete</button>
-            <button (click)="commentTask(row.id)">Comment</button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <div style="margin-top:8px;display:flex;align-items:center;gap:12px;">
-    <button (click)="prevPage()">Prev</button>
-    <div>Page {{page}} — Total {{total}}</div>
-    <button (click)="nextPage()">Next</button>
+  <div class="toolbar">
+    <h2>My Tasks</h2>
+    <div class="filters">
+      <input class="filter-input" placeholder="Search…" [(ngModel)]="search" (keyup.enter)="load()" />
+      <select class="filter-select" [(ngModel)]="statusFilter" (change)="load()">
+        <option value="">All Status</option>
+        <option value="open">Open</option>
+        <option value="in-progress">In Progress</option>
+        <option value="completed">Completed</option>
+      </select>
+      <select class="filter-select" [(ngModel)]="priorityFilter" (change)="load()">
+        <option value="">All Priority</option>
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+      </select>
+      @if (canManage) {
+        <button (click)="openCreate()">+ Create Task</button>
+      }
+    </div>
   </div>
 
-  <div class="modal" *ngIf="showForm">
+  @if (isUser) {
+    <p class="role-note">You can update task status and add comments. Contact your manager to create or edit tasks.</p>
+  }
+
+  @if (isLoading) {
+    <div class="state-msg">Loading tasks…</div>
+  } @else if (rowData.length === 0) {
+    <div class="state-msg">No tasks found.</div>
+  } @else {
+    <div class="table-wrap">
+      <table class="tasks-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Title</th>
+            <th>Description</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Due Date</th>
+            <th>Assigned To</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rowData; track row.id) {
+            <tr>
+              <td>{{ row.id }}</td>
+              <td>{{ row.title }}</td>
+              <td class="desc-cell">{{ row.description }}</td>
+              <td><span class="badge badge--{{ row.priority }}">{{ row.priority }}</span></td>
+              <td><span class="status-badge status--{{ row.status }}">{{ row.status === 'open' ? 'Open' : row.status === 'in-progress' ? 'In Progress' : 'Completed' }}</span></td>
+              <td>{{ row.dueDate || '—' }}</td>
+              <td>{{ row.assignedToName || row.assignedTo || '—' }}</td>
+              <td class="actions-cell">
+                @if (canManage) {
+                  <button class="btn-sm" (click)="editTask(row.id)">Edit</button>
+                }
+                <button class="btn-sm btn-secondary" (click)="openStatusModal(row.id)">Status</button>
+                <button class="btn-sm btn-secondary" (click)="openCommentModal(row.id)">Comment</button>
+                <button class="btn-sm btn-secondary" (click)="showAudit(row.id)">Audit</button>
+                @if (isAdmin) {
+                  <button class="btn-sm btn-danger" (click)="deleteTask(row.id)">Delete</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (total > pageSize) {
+    <div class="pagination">
+      <button (click)="prevPage()" [disabled]="page <= 1">Prev</button>
+      <span>Page {{ page }} / {{ totalPages }} ({{ total }} total)</span>
+      <button (click)="nextPage()" [disabled]="page * pageSize >= total">Next</button>
+    </div>
+  }
+</div>
+
+<!-- Create / Edit Modal (manager/admin only) -->
+@if (showForm && canManage) {
+  <div class="modal">
     <div class="modal-backdrop" (click)="cancelForm()"></div>
     <div class="modal-content">
-      <h3 *ngIf="formMode==='create'">Create Task</h3>
-      <h3 *ngIf="formMode==='edit'">Edit Task</h3>
-      <div class="form-row"><label>Title</label><input [(ngModel)]="formModel.title" /></div>
-      <div class="form-row"><label>Description</label><textarea [(ngModel)]="formModel.description"></textarea></div>
-      <div class="form-row"><label>Priority</label>
+      <h3>{{ formMode === 'create' ? 'Create Task' : 'Edit Task' }}</h3>
+      <div class="form-row">
+        <label>Title <span class="required">*</span></label>
+        <input [(ngModel)]="formModel.title" placeholder="Minimum 3 characters" />
+      </div>
+      <div class="form-row">
+        <label>Description <span class="required">*</span></label>
+        <textarea [(ngModel)]="formModel.description" placeholder="Minimum 5 characters"></textarea>
+      </div>
+      <div class="form-row">
+        <label>Priority</label>
         <select [(ngModel)]="formModel.priority">
           <option value="low">Low</option>
           <option value="medium">Medium</option>
           <option value="high">High</option>
         </select>
       </div>
-        <div class="form-row"><label>Due Date</label><input type="date" [(ngModel)]="formModel.dueDate" [attr.min]="todayString()" /></div>
-        <div class="form-row"><label>{{ formMode==='edit' ? 'Reassign to (user id)' : 'Assign to (user id)' }}</label><input [(ngModel)]="formModel.assignedTo" /></div>
-      <div style="display:flex;gap:8px;margin-top:12px;"><button (click)="submitForm()">{{ formMode==='edit' ? 'Save' : 'Create' }}</button><button (click)="cancelForm()">Cancel</button></div>
+      <div class="form-row">
+        <label>Due Date @if (formMode === 'create') { <span class="required">*</span> }</label>
+        <input type="date" [(ngModel)]="formModel.dueDate" [attr.min]="todayString()" />
+      </div>
+      <div class="form-row">
+        <label>{{ formMode === 'edit' ? 'Reassign (user ID)' : 'Assign to (user ID)' }}
+          @if (formMode === 'create') { <span class="required">*</span> }
+        </label>
+        <input type="number" [(ngModel)]="formModel.assignedTo" placeholder="Enter user ID" />
+      </div>
+      <div class="modal-actions">
+        <button (click)="submitForm()">{{ formMode === 'edit' ? 'Save Changes' : 'Create Task' }}</button>
+        <button class="ghost" (click)="cancelForm()">Cancel</button>
+      </div>
     </div>
   </div>
-</div>
+}
+
+<!-- Status Change Modal -->
+@if (showStatusModal) {
+  <div class="modal">
+    <div class="modal-backdrop" (click)="showStatusModal = false"></div>
+    <div class="modal-content modal-sm">
+      <h3>Change Status</h3>
+      <div class="form-row">
+        <label>New Status</label>
+        <select [(ngModel)]="statusModalValue">
+          <option value="open">Open</option>
+          <option value="in-progress">In Progress</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button (click)="confirmStatusChange()">Update</button>
+        <button class="ghost" (click)="showStatusModal = false">Cancel</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Comment Modal -->
+@if (showCommentModal) {
+  <div class="modal">
+    <div class="modal-backdrop" (click)="showCommentModal = false"></div>
+    <div class="modal-content modal-sm">
+      <h3>Add Comment</h3>
+      <div class="form-row">
+        <label>Comment</label>
+        <textarea [(ngModel)]="commentText" placeholder="Write your comment…" rows="4"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button (click)="confirmComment()">Add Comment</button>
+        <button class="ghost" (click)="showCommentModal = false">Cancel</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Audit Log Modal -->
+@if (showAuditModal) {
+  <div class="modal">
+    <div class="modal-backdrop" (click)="showAuditModal = false"></div>
+    <div class="modal-content">
+      <h3>Audit Log</h3>
+      @if (auditLogs.length === 0) {
+        <div class="state-msg">No audit entries.</div>
+      } @else {
+        <ul class="audit-list">
+          @for (l of auditLogs; track l.id) {
+            <li class="audit-item">
+              <span class="audit-action">{{ l.action }}</span>
+              <span class="audit-meta">by user #{{ l.userId || '?' }} — {{ l.createdAt | date:'short' }}</span>
+              @if (l.newValue) {
+                <div class="audit-value">→ {{ l.newValue }}</div>
+              }
+            </li>
+          }
+        </ul>
+      }
+      <div class="modal-actions">
+        <button class="ghost" (click)="showAuditModal = false">Close</button>
+      </div>
+    </div>
+  </div>
+}

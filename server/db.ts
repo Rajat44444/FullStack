@@ -16,20 +16,29 @@ export function initDatabase(dbPath: string = defaultDbPathValue): Promise<any> 
   return new Promise((resolve, reject) => {
     const db = new sqlite3.Database(dbPath, (err: Error | null) => {
       if (err) return reject(err);
-      db.serialize(() => {
-        db.run(`
-          CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            email TEXT UNIQUE NOT NULL,
-            password TEXT NOT NULL,
-            role TEXT NOT NULL DEFAULT 'user',
-            status TEXT NOT NULL DEFAULT 'pending'
-          )
-        `, (err: Error | null) => {
-          if (err) return reject(err);
-          db.run("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'", () => {
-          db.run(`
+
+      // Wrap db.run in a promise; ignoreErr swallows errors (used for idempotent ALTER TABLE)
+      const run = (sql: string, ignoreErr = false): Promise<void> =>
+        new Promise((res, rej) =>
+          db.run(sql, (e: Error | null) => (e && !ignoreErr ? rej(e) : res()))
+        );
+
+      (async () => {
+        try {
+          await run(`
+            CREATE TABLE IF NOT EXISTS users (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL,
+              email TEXT UNIQUE NOT NULL,
+              password TEXT NOT NULL,
+              role TEXT NOT NULL DEFAULT 'user',
+              status TEXT NOT NULL DEFAULT 'pending'
+            )
+          `);
+          // Idempotent migration: add status column to older schemas
+          await run("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'", true);
+
+          await run(`
             CREATE TABLE IF NOT EXISTS employee_profiles (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               user_id INTEGER NOT NULL UNIQUE,
@@ -44,37 +53,64 @@ export function initDatabase(dbPath: string = defaultDbPathValue): Promise<any> 
               FOREIGN KEY (user_id) REFERENCES users(id),
               FOREIGN KEY (manager_id) REFERENCES users(id)
             )
-          `, (profileErr: Error | null) => {
-            if (profileErr) return reject(profileErr);
-            db.run('CREATE INDEX IF NOT EXISTS idx_employee_profiles_manager ON employee_profiles(manager_id)', (indexErr: Error | null) => {
-              if (indexErr) return reject(indexErr);
-              db.run('CREATE INDEX IF NOT EXISTS idx_employee_profiles_status ON employee_profiles(employment_status)', (statusIndexErr: Error | null) => {
-                if (statusIndexErr) return reject(statusIndexErr);
-                db.run(`CREATE TABLE IF NOT EXISTS tasks (
-                  id INTEGER PRIMARY KEY AUTOINCREMENT,
-                  title TEXT NOT NULL,
-                  description TEXT NOT NULL,
-                  status TEXT NOT NULL DEFAULT 'todo',
-                  priority TEXT NOT NULL DEFAULT 'medium',
-                  due_date TEXT NOT NULL,
-                  assigned_to INTEGER NOT NULL,
-                  created_by INTEGER NOT NULL,
-                  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                  FOREIGN KEY (assigned_to) REFERENCES users(id),
-                  FOREIGN KEY (created_by) REFERENCES users(id)
-                )`, (taskErr: Error | null) => {
-                  if (taskErr) return reject(taskErr);
-                  db.run('CREATE INDEX IF NOT EXISTS idx_tasks_assigned_to ON tasks(assigned_to)', () => {
-                    db.run('CREATE INDEX IF NOT EXISTS idx_tasks_created_by ON tasks(created_by)', () => resolve(db));
-                  });
-                });
-              });
-            });
-          });
-          });
-        });
-      });
+          `);
+          await run('CREATE INDEX IF NOT EXISTS idx_employee_profiles_manager ON employee_profiles(manager_id)');
+          await run('CREATE INDEX IF NOT EXISTS idx_employee_profiles_status ON employee_profiles(employment_status)');
+
+          await run(`
+            CREATE TABLE IF NOT EXISTS tasks (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              title TEXT NOT NULL,
+              description TEXT NOT NULL DEFAULT '',
+              status TEXT NOT NULL DEFAULT 'open',
+              priority TEXT NOT NULL DEFAULT 'medium',
+              due_date TEXT NOT NULL DEFAULT '',
+              assigned_to INTEGER,
+              assigned_to_name TEXT,
+              created_by INTEGER NOT NULL,
+              created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              FOREIGN KEY (assigned_to) REFERENCES users(id),
+              FOREIGN KEY (created_by) REFERENCES users(id)
+            )
+          `);
+          await run('CREATE INDEX IF NOT EXISTS idx_tasks_assigned_to ON tasks(assigned_to)');
+          await run('CREATE INDEX IF NOT EXISTS idx_tasks_created_by ON tasks(created_by)');
+          // Migrate legacy 'new' status to 'open'
+          await run("UPDATE tasks SET status = 'open' WHERE status = 'new'", true);
+
+          await run(`
+            CREATE TABLE IF NOT EXISTS audit_logs (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              entityType TEXT NOT NULL,
+              entityId INTEGER,
+              action TEXT NOT NULL,
+              userId INTEGER,
+              oldValue TEXT,
+              newValue TEXT,
+              createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+          `);
+          await run('CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entityType, entityId)');
+
+          await run(`
+            CREATE TABLE IF NOT EXISTS task_comments (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              taskId INTEGER NOT NULL,
+              userId INTEGER NOT NULL,
+              comment TEXT NOT NULL,
+              createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              FOREIGN KEY (taskId) REFERENCES tasks(id),
+              FOREIGN KEY (userId) REFERENCES users(id)
+            )
+          `);
+          await run('CREATE INDEX IF NOT EXISTS idx_task_comments_task ON task_comments(taskId)');
+
+          resolve(db);
+        } catch (e) {
+          reject(e);
+        }
+      })();
     });
   });
 }
@@ -235,6 +271,46 @@ export function searchUsers({ db, search, roles, userId }: any): Promise<any[]> 
       if (err) return reject(err);
       resolve(rows);
     });
+  });
+}
+
+export function findTaskById({ id, db }: any): Promise<any | null> {
+  return new Promise((resolve, reject) => {
+    db.get('SELECT * FROM tasks WHERE id = ?', [id], (err: Error | null, row: any) => {
+      if (err) return reject(err);
+      resolve(row || null);
+    });
+  });
+}
+
+export function createAuditLog({ entityType, entityId, action, userId, oldValue, newValue, db }: any): Promise<any> {
+  return new Promise((resolve, reject) => {
+    db.run(
+      'INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)',
+      [entityType, entityId ?? null, action, userId ?? null, oldValue ?? null, newValue ?? null],
+      function (this: any, err: Error | null) {
+        if (err) return reject(err);
+        resolve({ id: this.lastID });
+      }
+    );
+  });
+}
+
+export function listAuditLogs({ db, entityType, entityId }: any): Promise<any[]> {
+  return new Promise((resolve, reject) => {
+    const filters: string[] = [];
+    const params: any[] = [];
+    if (entityType) { filters.push('entityType = ?'); params.push(entityType); }
+    if (entityId !== undefined && entityId !== null) { filters.push('entityId = ?'); params.push(entityId); }
+    const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+    db.all(
+      `SELECT * FROM audit_logs ${where} ORDER BY id DESC LIMIT 500`,
+      params,
+      (err: Error | null, rows: any[]) => {
+        if (err) return reject(err);
+        resolve(rows || []);
+      }
+    );
   });
 }
 

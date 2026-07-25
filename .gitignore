@@ -1,1 +1,4 @@
 node_modules
+frontend/.angular
+frontend/dist
+server/data/*.db

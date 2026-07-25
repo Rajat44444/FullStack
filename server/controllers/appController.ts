@@ -113,6 +113,9 @@ class AppController {
         if (result.user.role !== 'manager') {
           return res.status(403).json({ error: 'This account does not have manager access' });
         }
+        if (result.user.status !== 'active') {
+          return res.status(403).json({ error: result.user.status === 'pending' ? 'Your account is pending admin approval' : 'Your account is inactive or rejected' });
+        }
         return res.json({ message: 'Manager login successful', user: result.user, token: signToken(result.user) });
       } catch {
         return res.status(500).json({ error: 'Unable to log in' });
@@ -132,6 +135,9 @@ class AppController {
         }
         if (result.user.role !== 'admin') {
           return res.status(403).json({ error: 'This account does not have admin access' });
+        }
+        if (result.user.status !== 'active') {
+          return res.status(403).json({ error: result.user.status === 'pending' ? 'Your account is pending admin approval' : 'Your account is inactive or rejected' });
         }
         return res.json({ message: 'Admin login successful', user: result.user, token: signToken(result.user) });
       } catch {
@@ -208,10 +214,8 @@ class AppController {
     if (requestUrl === '/api/employees/users' && req.method === 'GET') {
       if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
       const search = typeof req.query.search === 'string' ? req.query.search : '';
-      console.log(`/api/employees/users called by user=${req.user?.id} role=${req.user?.role} search="${search}"`);
       if (search.trim().length < 2) return res.json({ users: [] });
       const users = await searchUsers({ db: await this.database, search, userId: req.user.role === 'user' ? req.user.id : undefined });
-      console.log(`searchUsers returned ${Array.isArray(users) ? users.length : 0} rows`);
       return res.json({ users });
     }
 
@@ -334,7 +338,9 @@ class AppController {
       if (status) { where.push('status = ?'); params.push(status); }
       if (priority) { where.push('priority = ?'); params.push(priority); }
       const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-      const safeSort = ['id', 'title', 'priority', 'status', 'dueDate', 'createdAt'].includes(sortBy) ? sortBy : 'id';
+      const sortMap: Record<string, string> = { dueDate: 'due_date', createdAt: 'created_at' };
+      const safeSort = ['id', 'title', 'priority', 'status', 'due_date', 'created_at', 'dueDate', 'createdAt'].includes(sortBy)
+        ? (sortMap[sortBy] || sortBy) : 'id';
       const safeDir = String(sortDir).toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
       if (fetchAll) {
         // return all matching rows (useful for export or non-paginated screens)
@@ -399,7 +405,7 @@ class AppController {
         const assignee = assignedTo ? await findUserById({ id: Number(assignedTo), db }) : null;
         const assigneeName = assignee ? assignee.name : null;
         createdId = await new Promise((resolve, reject) => {
-          db.run('INSERT INTO tasks (title, description, status, priority, due_date, assigned_to, assigned_to_name, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [title.trim(), description?.trim() || '', 'new', priority, dueDate || '', assignedTo ? Number(assignedTo) : null, assigneeName, req.user!.id], function (this: any, err: Error | null) {
+          db.run('INSERT INTO tasks (title, description, status, priority, due_date, assigned_to, assigned_to_name, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [title.trim(), description?.trim() || '', 'open', priority, dueDate || '', assignedTo ? Number(assignedTo) : null, assigneeName, req.user!.id], function (this: any, err: Error | null) {
             if (err) return reject(err);
             resolve(this.lastID);
           });
@@ -410,14 +416,14 @@ class AppController {
           const assignee = assignedTo ? await findUserById({ id: Number(assignedTo), db }) : null;
           const assigneeName = assignee ? assignee.name : null;
           createdId = await new Promise((resolve, reject) => {
-            db.run('INSERT INTO tasks (title, description, status, priority, assigned_to, assigned_to_name, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)', [title.trim(), description?.trim() || '', 'new', priority, assignedTo ? Number(assignedTo) : null, assigneeName, req.user!.id], function (this: any, e: Error | null) {
+            db.run('INSERT INTO tasks (title, description, status, priority, assigned_to, assigned_to_name, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)', [title.trim(), description?.trim() || '', 'open', priority, assignedTo ? Number(assignedTo) : null, assigneeName, req.user!.id], function (this: any, e: Error | null) {
               if (e) return reject(e);
               resolve(this.lastID);
             });
           });
         } else throw err;
       }
-      const task = { id: createdId, title: title.trim(), description: description?.trim() || '', status: 'new', priority, dueDate: dueDate || null, assignedTo: assignedTo ? Number(assignedTo) : null, createdBy: req.user!.id };
+      const task = { id: createdId, title: title.trim(), description: description?.trim() || '', status: 'open', priority, dueDate: dueDate || null, assignedTo: assignedTo ? Number(assignedTo) : null, createdBy: req.user!.id };
       // insert audit log (best-effort)
       try {
         db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)', ['task', task.id, 'create', req.user?.id || null, null, JSON.stringify(task)], () => {});
@@ -446,19 +452,19 @@ class AppController {
       // enforce transitions: once moved forward it can't go back to 'new'
       const normalizeStatus = (s: any) => {
         const v = String(s || '').trim();
-        const map: Record<string, string> = { open: 'new', todo: 'new', in_progress: 'in-progress', 'in-progress': 'in-progress', completed: 'completed', done: 'completed' };
-        return map[v] || v || 'new';
+        const map: Record<string, string> = { new: 'open', todo: 'open', in_progress: 'in-progress', 'in-progress': 'in-progress', completed: 'completed', done: 'completed' };
+        return map[v] || v || 'open';
       };
       const currentStatusNorm = normalizeStatus(task.status);
       const nextStatusNorm = normalizeStatus(nextStatus);
-      console.log(`Status transition check: task=${task.id} user=${req.user?.id} current=${currentStatusNorm} next=${nextStatusNorm}`);
+      // status transition validated
       const transitions: Record<string, string[]> = {
-        'new': ['in-progress', 'completed'],
+        'open': ['in-progress', 'completed'],
         'in-progress': ['completed'],
         'completed': [],
       };
-      // allow keeping the same status
-      if (nextStatusNorm !== currentStatusNorm) {
+      // allow keeping the same status; admin can set any status freely
+      if (nextStatusNorm !== currentStatusNorm && req.user.role !== 'admin') {
         const allowedNext = transitions[currentStatusNorm] || [];
         if (!allowedNext.includes(nextStatusNorm)) {
           return res.status(400).json({ error: `Invalid status transition from ${currentStatusNorm} to ${nextStatusNorm}` });
@@ -473,14 +479,10 @@ class AppController {
           resolve({ id: Number(taskStatusMatch[1]), status: nextStatusNorm });
         });
       });
+      // Audit log: oldValue captured before the UPDATE above; newValue is the normalized status
       try {
-        db.get('SELECT status FROM tasks WHERE id = ?', [Number(taskStatusMatch[1])], (err: Error | null, row: any) => {
-          const newVal = updatedInfo.status;
-          const oldVal = row?.status || null;
-          try {
-            db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)', ['task', Number(taskStatusMatch[1]), 'status_change', req.user?.id || null, oldVal, newVal], () => {});
-          } catch (_) {}
-        });
+        db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)',
+          ['task', Number(taskStatusMatch[1]), 'status_change', req.user?.id || null, currentStatusNorm, nextStatusNorm], () => {});
       } catch (_) {}
       return res.json({ task: { ...task, status: updatedInfo.status } });
     }
@@ -615,28 +617,21 @@ class AppController {
 
   private normalizeTask(row: any) {
     if (!row) return null;
+    const statusMap: Record<string, string> = {
+      new: 'open', todo: 'open', open: 'open', in_progress: 'in-progress', 'in-progress': 'in-progress',
+      completed: 'completed', done: 'completed',
+    };
+    const rawStatus = String(row.status || '');
     return {
       id: row.id,
       title: row.title,
-      description: row.description || row.description,
-      status: ((): string => {
-        const s = row.status || row.status || '';
-        if (!s) return 'new';
-        const map: Record<string, string> = {
-          open: 'new',
-          todo: 'new',
-          'in_progress': 'in-progress',
-          'in-progress': 'in-progress',
-          completed: 'completed',
-          done: 'completed',
-        };
-        return map[String(s)] || String(s);
-      })(),
-      priority: row.priority || row.priority,
+      description: row.description || '',
+      status: statusMap[rawStatus] || rawStatus || 'open',
+      priority: row.priority || 'medium',
       dueDate: row.due_date || row.dueDate || null,
-      assignedTo: row.assigned_to || row.assignedTo || null,
+      assignedTo: row.assigned_to ?? row.assignedTo ?? null,
       assignedToName: row.assigned_to_name || row.assignedToName || null,
-      createdBy: row.created_by || row.createdBy || null,
+      createdBy: row.created_by ?? row.createdBy ?? null,
       createdAt: row.created_at || row.createdAt || null,
     };
   }

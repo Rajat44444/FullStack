@@ -4,39 +4,54 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../auth.service';
 import { LoginService } from './login.service';
 import { ManagerService } from '../manager/manager.service';
+import { ToastService } from '../toast/toast.service';
 
-@Component({ selector: 'app-login', imports: [ReactiveFormsModule, RouterLink], templateUrl: './login.component.html', styleUrl: './login.component.css' })
+@Component({
+  selector: 'app-login',
+  standalone: true,
+  imports: [ReactiveFormsModule, RouterLink],
+  templateUrl: './login.component.html',
+  styleUrl: './login.component.css',
+})
 export class LoginComponent {
-  message = '';
-  private readonly formBuilder = inject(FormBuilder);
-  readonly form = this.formBuilder.nonNullable.group({ role: ['user'], email: ['', [Validators.required, Validators.email]], password: ['', Validators.required] });
-  constructor(private readonly loginService: LoginService, private readonly managerService: ManagerService, private readonly auth: AuthService, private readonly router: Router) {}
+  isLoading = false;
+  serverError = '';
+
+  private readonly fb = inject(FormBuilder);
+  readonly form = this.fb.nonNullable.group({
+    role: ['user'],
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', Validators.required],
+  });
+
+  constructor(
+    private readonly loginService: LoginService,
+    private readonly managerService: ManagerService,
+    private readonly auth: AuthService,
+    private readonly router: Router,
+    private readonly toast: ToastService,
+  ) {}
+
+  get emailCtrl() { return this.form.controls.email; }
+  get passwordCtrl() { return this.form.controls.password; }
+
   submit(): void {
+    this.serverError = '';
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
-    const raw = this.form.getRawValue() as any;
-    const role = raw.role || 'user';
-    if (role === 'user') {
-      this.loginService.login({ email: raw.email, password: raw.password }).subscribe({ next: ({ token }) => { this.auth.saveToken(token); void this.router.navigateByUrl('/dashboard'); }, error: (error) => {
-        const serverMsg = error.error?.error || '';
-        if (error.status === 401 || /invalid/i.test(serverMsg)) {
-          this.message = 'Invalid Credentials as User';
-        } else {
-          this.message = serverMsg || 'Login failed. Please try again.';
-        }
-      } });
-      return;
-    }
+    const { role, email, password } = this.form.getRawValue();
+    this.isLoading = true;
+
     if (role === 'manager') {
-      this.managerService.login({ email: raw.email, password: raw.password }).subscribe({ next: ({ token }) => { this.auth.saveToken(token); void this.router.navigateByUrl('/manager/dashboard'); }, error: (error) => {
-        const serverMsg = error.error?.error || '';
-        if (error.status === 401 || /invalid/i.test(serverMsg)) {
-          this.message = 'Invalid Credentials as Manager';
-        } else {
-          this.message = serverMsg || 'Manager login failed. Please try again.';
-        }
-      } });
+      this.managerService.login({ email, password }).subscribe({
+        next: ({ token }) => { this.auth.saveToken(token); void this.router.navigateByUrl('/manager/dashboard'); },
+        error: (err) => { this.isLoading = false; this.serverError = err.error?.error || 'Manager login failed. Please try again.'; },
+      });
       return;
     }
-    this.message = 'Unsupported role';
+
+    this.loginService.login({ email, password }).subscribe({
+      next: ({ token }) => { this.auth.saveToken(token); void this.router.navigateByUrl('/dashboard'); },
+      error: (err) => { this.isLoading = false; this.serverError = err.error?.error || 'Login failed. Please try again.'; },
+    });
   }
 }

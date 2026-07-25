@@ -9,17 +9,29 @@ import { TasksComponent } from './tasks/tasks.component';
 import { AdminUsersComponent } from './admin/admin-users.component';
 import { AdminAuditComponent } from './admin/admin-audit.component';
 import { AdminLoginComponent } from './admin/admin-login.component';
+import { AdminShellComponent } from './admin/admin-shell.component';
+import { AdminTasksComponent } from './admin/admin-tasks.component';
+import { authGuard, managerGuard, adminGuard } from './auth.guard';
 
 export const routes: Routes = [
   { path: '', component: RegistrationComponent },
   { path: 'login', component: LoginComponent },
   { path: 'manager/login', component: ManagerLoginComponent },
   { path: 'admin/login', component: AdminLoginComponent },
-  { path: 'manager/dashboard', component: ManagerDashboardComponent },
-  { path: 'dashboard', component: DashboardComponent },
-  { path: 'employees', component: EmployeeComponent },
-  { path: 'tasks', component: TasksComponent },
-  { path: 'admin/users', component: AdminUsersComponent },
-  { path: 'admin/audit', component: AdminAuditComponent },
+  { path: 'manager/dashboard', component: ManagerDashboardComponent, canActivate: [managerGuard] },
+  { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard] },
+  { path: 'employees', component: EmployeeComponent, canActivate: [authGuard] },
+  { path: 'tasks', component: TasksComponent, canActivate: [authGuard] },
+  {
+    path: 'admin',
+    component: AdminShellComponent,
+    canActivate: [adminGuard],
+    children: [
+      { path: 'users', component: AdminUsersComponent },
+      { path: 'tasks', component: AdminTasksComponent },
+      { path: 'audit', component: AdminAuditComponent },
+      { path: '', redirectTo: 'users', pathMatch: 'full' },
+    ],
+  },
   { path: '**', redirectTo: '' },
 ];

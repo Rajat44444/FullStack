@@ -1,104 +1,174 @@
-<header><p>Welcome Manager {{ name }}</p></header>
-<main>
-	<div class="toolbar">
-		<div class="title-row">
-			<h2>Your Tasks</h2>
-			<div class="actions"><button (click)="openCreate()">Create Task</button> <button class="ghost" (click)="logout()">Log out</button></div>
-		</div>
+<div class="shell">
+  <!-- Top Nav -->
+  <nav class="topnav">
+    <div class="topnav-brand">
+      <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 11l3 3L22 4"/>
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+      </svg>
+      <span class="brand-name">Task Manager</span>
+      <span class="manager-badge">Manager</span>
+    </div>
+    <div class="topnav-right">
+      <span class="user-name">{{ name }}</span>
+      <button class="logout-btn" (click)="logout()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16,17 21,12 16,7"/>
+          <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+        Logout
+      </button>
+    </div>
+  </nav>
 
-		<div class="filters">
-			<input placeholder="Search title or description" [(ngModel)]="searchTerm" />
-			<select [(ngModel)]="filterStatus">
-				<option value="">All Status</option>
-				<option>Open</option>
-				<option>In Progress</option>
-				<option>Completed</option>
-			</select>
-			<select [(ngModel)]="filterPriority">
-				<option value="">All Priority</option>
-				<option>low</option>
-				<option>medium</option>
-				<option>high</option>
-			</select>
-		</div>
-	</div>
+  <!-- Content -->
+  <main class="page-content">
+    <div class="card">
+      <!-- Card Header -->
+      <div class="card-header">
+        <div>
+          <h2>Task Management</h2>
+          <p class="muted">Create and manage tasks for your team</p>
+        </div>
+        <button class="btn-primary" (click)="openCreate()">+ New Task</button>
+      </div>
 
-	<div *ngIf="(tasks || []).length === 0" class="empty">No tasks found.</div>
+      <!-- Filters -->
+      <div class="filters-bar">
+        <input class="search-input" placeholder="Search title or description…" [(ngModel)]="searchTerm" (keyup.enter)="loadTasks()" />
+        <select class="filter-select" [(ngModel)]="filterStatus" (change)="loadTasks()">
+          <option value="">All Status</option>
+          <option value="open">Open</option>
+          <option value="in-progress">In Progress</option>
+          <option value="completed">Completed</option>
+        </select>
+        <select class="filter-select" [(ngModel)]="filterPriority" (change)="loadTasks()">
+          <option value="">All Priority</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+        <button class="btn-search" (click)="loadTasks()">Search</button>
+      </div>
 
-	<div *ngIf="(tasks || []).length > 0" style="width:100%;">
-	  <table class="tasks-table" style="width:100%; border-collapse:collapse">
-		<thead>
-		  <tr>
-			<th style="width:60px">ID</th>
-			<th>Title</th>
-			<th>Description</th>
-			<th style="width:100px">Priority</th>
-			<th style="width:140px">Status</th>
-			<th style="width:160px">Due Date</th>
-			<th style="width:160px">Assigned To</th>
-			<th style="width:160px">Actions</th>
-		  </tr>
-		</thead>
-		<tbody>
-		  <tr *ngFor="let t of tasks">
-			<td>{{t.id}}</td>
-			<td>{{t.title}}</td>
-			<td>{{t.description}}</td>
-			<td>{{t.priority}}</td>
-			<td>{{t.status}}</td>
-			<td>{{t.dueDate}}</td>
-			<td>{{t.assignedToName || t.assignedTo}}</td>
-			<td>
-			  <button class="small" (click)="openEdit(t)">Edit</button>
-			  <button class="small ghost" (click)="viewComments(t)">Comments</button>
-			</td>
-		  </tr>
-		</tbody>
-	  </table>
-	</div>
+      @if (tasks.length === 0) {
+        <div class="state-msg">No tasks found.</div>
+      } @else {
+        <ag-grid-angular
+          class="ag-theme-quartz tasks-grid"
+          [rowData]="tasks"
+          [columnDefs]="colDefs"
+          [defaultColDef]="defaultColDef"
+          [domLayout]="'autoHeight'"
+          [rowHeight]="52"
+          [suppressCellFocus]="true"
+          [suppressMovableColumns]="true"
+          (gridReady)="onGridReady($event)"
+          (sortChanged)="onSortChanged($event)"
+          (cellClicked)="onCellClicked($event)"
+        />
+      }
 
-	<div class="pagination" *ngIf="total > pageSize">
-		<button (click)="prevPage(); loadTasks()" [disabled]="page<=1">Prev</button>
-		<span>Page {{page}} / {{ totalPagesServer() }} ({{total}})</span>
-		<button (click)="nextPage(); loadTasks()" [disabled]="page>=totalPagesServer()">Next</button>
-		<select (change)="changePageSize($any($event.target).value)" [value]="pageSize">
-		  <option value="5">5</option>
-		  <option value="10">10</option>
-		  <option value="25">25</option>
-		</select>
-	</div>
+      <div class="pagination">
+        <button class="page-btn" (click)="prevPage()" [disabled]="page <= 1">← Prev</button>
+        <span class="page-info">Page {{ page }} / {{ totalPages() }} &nbsp;·&nbsp; {{ total }} total</span>
+        <button class="page-btn" (click)="nextPage()" [disabled]="page >= totalPages()">Next →</button>
+        <select class="page-size-select" (change)="changePageSize(+$any($event.target).value)" [value]="pageSize">
+          <option value="5">5 / page</option>
+          <option value="10">10 / page</option>
+          <option value="25">25 / page</option>
+        </select>
+      </div>
+    </div>
+  </main>
+</div>
 
-	<div class="modal" *ngIf="showForm">
-		<div class="modal-backdrop" (click)="cancelForm()"></div>
-		<div class="modal-content">
-			<h3>{{ formMode === 'edit' ? 'Edit Task' : 'Create Task' }}</h3>
-			<div class="form-row"><label>Title <span class="required">*</span></label><input [(ngModel)]="formModel.title" /></div>
-			<div class="form-row"><label>Description <span class="required">*</span></label><textarea [(ngModel)]="formModel.description"></textarea></div>
-			<div class="form-row"><label>Priority <span class="required">*</span></label>
-				<select [(ngModel)]="formModel.priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
-			</div>
-			<div class="form-row"><label>Due Date <span class="required">*</span></label><input type="date" [(ngModel)]="formModel.dueDate" [attr.min]="todayString()" /></div>
-					<div class="form-row"><label>{{ formMode==='edit' ? 'Reassign to' : 'Assign to' }} <span class="required" *ngIf="formMode==='create'">*</span></label>
-						<input list="assignees" [(ngModel)]="assigneeText" (input)="onAssigneeInput($any($event.target).value)" (change)="onAssigneeChange($any($event.target).value)" placeholder="" />
-				<datalist id="assignees">
-					<option *ngFor="let m of teamMembers" [value]="m.email">{{m.name}} — {{m.email}}</option>
-				</datalist>
-			</div>
-								<div class="form-row" *ngIf="formMode==='edit' && editTaskId"><label>Edit actions</label><small>Saving will update the task</small></div>
-								<div class="form-row" *ngIf="formMode==='create' && !editTaskId"><label>Create actions</label><small>Saving will create the task</small></div>
-							<div class="modal-actions"><button (click)="submitForm()">{{ formMode==='edit' ? 'Save' : 'Create' }}</button><button class="ghost" (click)="cancelForm()">Cancel</button></div>
-		</div>
-	</div>
+<!-- Create / Edit Modal -->
+@if (showForm) {
+  <div class="modal-overlay" (click)="cancelForm()">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>{{ formMode === 'edit' ? 'Edit Task' : 'New Task' }}</h3>
+        <button class="modal-close" (click)="cancelForm()">✕</button>
+      </div>
+      <div class="modal-form">
+        <div class="field">
+          <label>Title <span class="req">*</span></label>
+          <input [(ngModel)]="formModel.title" placeholder="Minimum 3 characters" />
+        </div>
+        <div class="field">
+          <label>Description <span class="req">*</span></label>
+          <textarea [(ngModel)]="formModel.description" placeholder="Minimum 5 characters" rows="3"></textarea>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Priority <span class="req">*</span></label>
+            <select [(ngModel)]="formModel.priority">
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Due Date <span class="req">*</span></label>
+            <input type="date" [(ngModel)]="formModel.dueDate" [attr.min]="todayString()" />
+          </div>
+        </div>
+        <div class="field">
+          <label>
+            {{ formMode === 'edit' ? 'Reassign to' : 'Assign to' }}
+            @if (formMode === 'create') { <span class="req">*</span> }
+          </label>
+          <input
+            list="assignees"
+            [(ngModel)]="assigneeText"
+            (input)="onAssigneeInput($any($event.target).value)"
+            (change)="onAssigneeChange($any($event.target).value)"
+            placeholder="Type name or email to search…"
+          />
+          <datalist id="assignees">
+            @for (m of teamMembers; track m.id) {
+              <option [value]="m.email">{{ m.name }} — {{ m.email }}</option>
+            }
+          </datalist>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-cancel" (click)="cancelForm()">Cancel</button>
+          <button class="btn-save" (click)="submitForm()">
+            {{ formMode === 'edit' ? 'Save changes' : 'Create task' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
 
-		<div class="modal" *ngIf="showComments">
-			<div class="modal-backdrop" (click)="showComments=false"></div>
-			<div class="modal-content">
-				<h3>Comments (read-only)</h3>
-				<div *ngIf="comments.length===0">No comments.</div>
-				<ul>
-					<li *ngFor="let c of comments">{{c.userName || c.userName}}: {{c.comment}}</li>
-				</ul>
-				<div class="modal-actions"><button (click)="showComments=false">Close</button></div>
-			</div>
-		</div>
-</main>
+<!-- Comments Modal -->
+@if (showComments) {
+  <div class="modal-overlay" (click)="showComments = false">
+    <div class="modal-box modal-box--sm" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Comments</h3>
+        <button class="modal-close" (click)="showComments = false">✕</button>
+      </div>
+      <div class="modal-form">
+        @if (comments.length === 0) {
+          <div class="state-msg-sm">No comments yet.</div>
+        } @else {
+          <ul class="comment-list">
+            @for (c of comments; track $index) {
+              <li class="comment-item">
+                <span class="comment-author">{{ c.userName || ('User #' + c.userId) }}</span>
+                <p class="comment-text">{{ c.comment }}</p>
+              </li>
+            }
+          </ul>
+        }
+        <div class="modal-actions">
+          <button class="btn-cancel" (click)="showComments = false">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

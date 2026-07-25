@@ -1,21 +1,93 @@
 <main class="card">
+  <div class="brand">
+    <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 11l3 3L22 4"/>
+      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+    </svg>
+    Task Manager
+  </div>
+
   <h1>Create your account</h1>
   <p class="intro">Register to get started.</p>
-  <form [formGroup]="form" (ngSubmit)="submit()">
-    <label>Full name<input formControlName="name" autocomplete="name" maxlength="50"><small class="error">{{ messageFor('name') }}</small></label>
-    <label>Email address<input formControlName="email" type="email" autocomplete="email" [class.input-error]="!!messageFor('email')"><small class="error">{{ messageFor('email') }}</small></label>
-    <label>Password<input formControlName="password" type="password" autocomplete="new-password" maxlength="64"><small>8–64 characters, with uppercase, lowercase, number, and special character.</small><small class="error">{{ errorFor('password') }}</small></label>
-    <label>Confirm password<input formControlName="confirmPassword" type="password" autocomplete="new-password" maxlength="64"><small class="error">{{ errorFor('confirmPassword') }}</small></label>
-    <label>Register as
-      <select formControlName="role">
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="field">
+      <label for="name">Full name</label>
+      <input
+        id="name"
+        formControlName="name"
+        autocomplete="name"
+        placeholder="Jane Smith"
+        [class.invalid]="!!messageFor('name')"
+      />
+      @if (messageFor('name')) {
+        <small class="field-error">{{ messageFor('name') }}</small>
+      }
+    </div>
+
+    <div class="field">
+      <label for="email">Email address</label>
+      <input
+        id="email"
+        formControlName="email"
+        type="email"
+        autocomplete="email"
+        placeholder="jane@example.com"
+        [class.invalid]="!!messageFor('email')"
+      />
+      @if (messageFor('email')) {
+        <small class="field-error">{{ messageFor('email') }}</small>
+      }
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <input
+        id="password"
+        formControlName="password"
+        type="password"
+        autocomplete="new-password"
+        placeholder="••••••••"
+        [class.invalid]="!!errorFor('password')"
+      />
+      <small class="hint">8–64 characters · uppercase · lowercase · number · special character</small>
+      @if (errorFor('password')) {
+        <small class="field-error">{{ errorFor('password') }}</small>
+      }
+    </div>
+
+    <div class="field">
+      <label for="confirmPassword">Confirm password</label>
+      <input
+        id="confirmPassword"
+        formControlName="confirmPassword"
+        type="password"
+        autocomplete="new-password"
+        placeholder="••••••••"
+        [class.invalid]="!!errorFor('confirmPassword')"
+      />
+      @if (errorFor('confirmPassword')) {
+        <small class="field-error">{{ errorFor('confirmPassword') }}</small>
+      }
+    </div>
+
+    <div class="field">
+      <label for="role">Register as</label>
+      <select id="role" formControlName="role">
         <option value="user">User</option>
         <option value="manager">Manager</option>
-        <option value="admin">Admin</option>
       </select>
-      <small>Selecting Admin will submit a request; admin accounts require approval and cannot be auto-approved.</small>
-    </label>
-    <button type="submit">Register</button>
+    </div>
+
+    @if (message) {
+      <p class="feedback" [class.feedback--error]="isError" role="alert">{{ message }}</p>
+    }
+
+    <button type="submit" class="submit-btn" [disabled]="isLoading">
+      {{ isLoading ? 'Creating account…' : 'Create account' }}
+    </button>
   </form>
-  <p class="login-prompt">Already registered? <a routerLink="/login">Click here to log in</a>.</p>
-  <p class="message" [class.error]="isError">{{ message }}</p>
+
+  <p class="login-prompt">Already registered? <a routerLink="/login">Log in here</a></p>
+  <p class="login-prompt">Admin? <a routerLink="/admin/login">Admin login</a></p>
 </main>

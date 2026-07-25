@@ -1,0 +1,153 @@
+<div class="tasks-wrap">
+  <!-- Header -->
+  <div class="page-header">
+    <div>
+      <h2>Task Management</h2>
+      <p class="muted">View, edit, and delete all tasks in the system</p>
+    </div>
+    <span class="total-badge">{{ total }} task{{ total !== 1 ? 's' : '' }}</span>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters-bar">
+    <input
+      class="search-input"
+      type="search"
+      placeholder="Search by title or description…"
+      [(ngModel)]="search"
+      (keyup.enter)="applyFilters()"
+    />
+    <select class="filter-select" [(ngModel)]="filterStatus" (change)="applyFilters()">
+      <option value="">All Statuses</option>
+      <option value="open">Open</option>
+      <option value="in-progress">In Progress</option>
+      <option value="completed">Completed</option>
+    </select>
+    <select class="filter-select" [(ngModel)]="filterPriority" (change)="applyFilters()">
+      <option value="">All Priority</option>
+      <option value="low">Low</option>
+      <option value="medium">Medium</option>
+      <option value="high">High</option>
+    </select>
+    <button class="btn-search" (click)="applyFilters()">Search</button>
+  </div>
+
+  @if (isLoading) {
+    <div class="state-msg">Loading tasks…</div>
+  } @else if (tasks.length === 0) {
+    <div class="state-msg">No tasks found.</div>
+  } @else {
+    <ag-grid-angular
+      class="ag-theme-quartz tasks-grid"
+      [rowData]="tasks"
+      [columnDefs]="colDefs"
+      [defaultColDef]="defaultColDef"
+      [domLayout]="'autoHeight'"
+      [rowHeight]="52"
+      [suppressCellFocus]="true"
+      [suppressMovableColumns]="true"
+      (gridReady)="onGridReady($event)"
+      (sortChanged)="onSortChanged($event)"
+      (cellClicked)="onCellClicked($event)"
+    />
+  }
+
+  @if (!isLoading) {
+    <div class="pagination">
+      <button class="page-btn" (click)="prevPage()" [disabled]="page <= 1">← Prev</button>
+      <span class="page-info">Page {{ page }} / {{ totalPages }} &nbsp;·&nbsp; {{ total }} total</span>
+      <button class="page-btn" (click)="nextPage()" [disabled]="page >= totalPages">Next →</button>
+    </div>
+  }
+</div>
+
+<!-- Edit Modal -->
+@if (editTask) {
+  <div class="modal-overlay" (click)="closeEdit()">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Edit Task #{{ editTask.id }}</h3>
+        <button class="modal-close" (click)="closeEdit()">✕</button>
+      </div>
+      <form [formGroup]="editForm" (ngSubmit)="saveEdit()" class="modal-form">
+        <div class="field">
+          <label>Title</label>
+          <input formControlName="title" placeholder="Task title" />
+          @if (editForm.controls.title.touched && editForm.controls.title.hasError('required')) {
+            <small class="field-error">Title is required</small>
+          }
+          @if (editForm.controls.title.touched && editForm.controls.title.hasError('minlength')) {
+            <small class="field-error">Title must be at least 3 characters</small>
+          }
+        </div>
+
+        <div class="field">
+          <label>Description</label>
+          <textarea formControlName="description" placeholder="Task description" rows="3"></textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Priority</label>
+            <select formControlName="priority">
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Status</label>
+            <select formControlName="status">
+              <option value="open">Open</option>
+              <option value="in-progress">In Progress</option>
+              <option value="completed">Completed</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Due Date</label>
+            <input formControlName="dueDate" type="date" />
+          </div>
+          <div class="field">
+            <label>Assigned To</label>
+            <select formControlName="assignedTo">
+              <option value="">— Unassigned —</option>
+              @for (u of users; track u.id) {
+                <option [value]="u.id">{{ u.name }} ({{ u.role }})</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" (click)="closeEdit()">Cancel</button>
+          <button type="submit" class="btn-save" [disabled]="isSaving">
+            {{ isSaving ? 'Saving…' : 'Save changes' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- Delete Confirm Modal -->
+@if (deleteTaskId) {
+  <div class="modal-overlay" (click)="cancelDelete()">
+    <div class="modal-box modal-box--sm" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Delete Task</h3>
+        <button class="modal-close" (click)="cancelDelete()">✕</button>
+      </div>
+      <p class="confirm-msg">
+        Are you sure you want to delete task <strong>#{{ deleteTaskId }}</strong>?
+        This action cannot be undone.
+      </p>
+      <div class="modal-actions modal-actions--pad">
+        <button class="btn-cancel" (click)="cancelDelete()">Cancel</button>
+        <button class="btn-danger" (click)="deleteTask()">Yes, delete</button>
+      </div>
+    </div>
+  </div>
+}

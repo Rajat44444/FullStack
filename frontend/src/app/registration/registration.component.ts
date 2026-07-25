@@ -10,6 +10,7 @@ import { Router } from '@angular/router';
 export class RegistrationComponent {
   message = '';
   isError = false;
+  isLoading = false;
   serverField = '';
   serverFieldMessage = '';
   private readonly formBuilder = inject(FormBuilder);
@@ -28,8 +29,10 @@ export class RegistrationComponent {
     const { confirmPassword: _confirmPassword, ...payload } = this.form.getRawValue();
     this.serverField = '';
     this.serverFieldMessage = '';
+    this.isLoading = true;
     this.registrationService.register(payload).pipe(timeout(3000)).subscribe({
       next: (res) => {
+        this.isLoading = false;
         this.isError = false;
         // if token provided, save and navigate directly
         if (res?.token) {
@@ -42,6 +45,7 @@ export class RegistrationComponent {
         this.form.reset();
       },
       error: (error) => {
+        this.isLoading = false;
         this.isError = true;
         this.serverField = error.error?.field || '';
         this.serverFieldMessage = error.error?.error || '';

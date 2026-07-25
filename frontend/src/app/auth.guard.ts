@@ -11,8 +11,8 @@ export const authGuard: CanActivateFn = () => {
 export const managerGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  if (!auth.token()) return router.createUrlTree(['/manager/login']);
-  return auth.role() === 'manager' ? true : router.createUrlTree(['/manager/login']);
+  if (!auth.token()) return router.createUrlTree(['/login']);
+  return auth.role() === 'manager' ? true : router.createUrlTree(['/login']);
 };
 
 export const adminGuard: CanActivateFn = () => {

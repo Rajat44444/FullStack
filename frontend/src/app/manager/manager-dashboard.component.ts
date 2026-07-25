@@ -110,7 +110,7 @@ export class ManagerDashboardComponent implements OnInit {
   ngOnInit(): void {
     this.managerService.dashboard().subscribe({
       next: ({ user }) => { this.name = user.name; this.loadTasks(); },
-      error: () => { this.auth.logout(); void this.router.navigateByUrl('/manager/login'); },
+      error: () => { this.auth.logout(); void this.router.navigateByUrl('/login'); },
     });
   }
 
@@ -119,7 +119,7 @@ export class ManagerDashboardComponent implements OnInit {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
-  logout(): void { this.auth.logout(); void this.router.navigateByUrl('/manager/login'); }
+  logout(): void { this.auth.logout(); void this.router.navigateByUrl('/login'); }
 
   loadTasks(): void {
     const params: any = {

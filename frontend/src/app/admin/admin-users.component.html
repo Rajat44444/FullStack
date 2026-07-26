@@ -28,22 +28,21 @@
           <td>{{ u.name }}</td>
           <td>{{ u.email }}</td>
           <td>
-            <select [(ngModel)]="u.role" class="inline-select">
+            <select [(ngModel)]="u.role" class="inline-select" [disabled]="u.id === currentUserId">
               <option value="user">User</option>
               <option value="manager">Manager</option>
               <option value="admin">Admin</option>
             </select>
           </td>
           <td>
-            <select [(ngModel)]="u.status" class="inline-select">
-              <option value="pending">Pending</option>
+            <select [(ngModel)]="u.status" class="inline-select" [disabled]="u.id === currentUserId">
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
-              <option value="rejected">Rejected</option>
             </select>
           </td>
-          <td>
-            <button class="btn-sm" (click)="update(u)">Save</button>
+          <td class="actions-cell">
+            <button class="btn-sm btn-save" (click)="update(u)" [disabled]="u.id === currentUserId" [title]="u.id === currentUserId ? 'Cannot edit your own account' : ''">Save</button>
+            <button class="btn-sm btn-delete" (click)="deleteUser(u)" [disabled]="u.id === currentUserId" [title]="u.id === currentUserId ? 'Cannot delete your own account' : 'Delete user'">Delete</button>
           </td>
         </tr>
       </tbody>

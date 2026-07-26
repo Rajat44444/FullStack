@@ -24,6 +24,11 @@ export class AuthService {
     return this.payload()?.name ?? null;
   }
 
+  id(): number | null {
+    const v = this.payload()?.id ?? this.payload()?.sub ?? null;
+    return v != null ? Number(v) : null;
+  }
+
   private payload(): any {
     const t = this.token();
     if (!t) return null;

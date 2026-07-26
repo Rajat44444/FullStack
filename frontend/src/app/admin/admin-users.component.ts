@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ToastService } from '../toast/toast.service';
+import { AuthService } from '../auth.service';
 
 @Component({
   selector: 'app-admin-users',
@@ -14,15 +15,16 @@ import { ToastService } from '../toast/toast.service';
 export class AdminUsersComponent implements OnInit {
   users: any[] = [];
   isLoading = false;
+  currentUserId: number | null = null;
 
   showCreateModal = false;
   isSaving = false;
   createModel = { name: '', email: '', password: '', role: 'user' };
   createError = '';
 
-  constructor(private readonly http: HttpClient, private readonly toast: ToastService) {}
+  constructor(private readonly http: HttpClient, private readonly toast: ToastService, private readonly auth: AuthService) {}
 
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void { this.currentUserId = this.auth.id(); this.load(); }
 
   load(): void {
     this.isLoading = true;
@@ -36,6 +38,14 @@ export class AdminUsersComponent implements OnInit {
     this.http.put(`/api/admin/users/${u.id}`, { status: u.status, role: u.role }).subscribe({
       next: () => { this.toast.success('User updated'); this.load(); },
       error: (err) => this.toast.error(err.error?.error || 'Unable to update user'),
+    });
+  }
+
+  deleteUser(u: any): void {
+    if (!confirm(`Delete user "${u.name}" (${u.email})? This cannot be undone.`)) return;
+    this.http.delete(`/api/admin/users/${u.id}`).subscribe({
+      next: () => { this.toast.success(`User "${u.name}" deleted`); this.load(); },
+      error: (err) => this.toast.error(err.error?.error || 'Unable to delete user'),
     });
   }
 

@@ -69,7 +69,7 @@
           [columnDefs]="colDefs"
           [defaultColDef]="defaultColDef"
           [domLayout]="'autoHeight'"
-          [rowHeight]="52"
+          [rowHeight]="64"
           [suppressCellFocus]="true"
           [suppressMovableColumns]="true"
           (gridReady)="onGridReady($event)"
@@ -81,18 +81,65 @@
       @if (!isLoading) {
         <div class="pagination">
           <button class="page-btn" (click)="prevPage()" [disabled]="page <= 1">← Prev</button>
-          <span class="page-info">Page {{ page }} / {{ totalPages }} &nbsp;·&nbsp; {{ total }} total</span>
+          <div class="page-numbers">
+            @for (p of [].constructor(totalPages); track $index) {
+              <button class="page-num" [class.active]="page === $index + 1" (click)="page = $index + 1; loadTasks()">{{ $index + 1 }}</button>
+            }
+          </div>
           <button class="page-btn" (click)="nextPage()" [disabled]="page >= totalPages">Next →</button>
-          <select class="page-size-select" (change)="changePageSize(+$any($event.target).value)" [value]="pageSize">
-            <option value="5">5 / page</option>
-            <option value="10">10 / page</option>
-            <option value="25">25 / page</option>
-          </select>
+          <div class="page-size-wrap">
+            <span class="page-label">Rows per page:</span>
+            <select class="page-size-select" [ngModel]="pageSize" (ngModelChange)="changePageSize($event)">
+              @for (s of pageSizeOptions; track s) {
+                <option [value]="s">{{ s }}</option>
+              }
+            </select>
+          </div>
+          <span class="page-info">{{ total }} total</span>
         </div>
       }
     </div>
   </main>
 </div>
+
+<!-- Detail Modal -->
+@if (showDetailModal && detailTask) {
+  <div class="modal-overlay" (click)="showDetailModal = false">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Task Details</h3>
+        <button class="modal-close" (click)="showDetailModal = false">✕</button>
+      </div>
+      <div class="modal-form">
+        <div class="detail-section">
+          <label class="detail-label">Title</label>
+          <p class="detail-value">{{ detailTask.title }}</p>
+        </div>
+        <div class="detail-section">
+          <label class="detail-label">Description</label>
+          <p class="detail-value detail-desc">{{ detailTask.description || '—' }}</p>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-section">
+            <label class="detail-label">Status</label>
+            <p class="detail-value">{{ detailTask.status }}</p>
+          </div>
+          <div class="detail-section">
+            <label class="detail-label">Priority</label>
+            <p class="detail-value">{{ detailTask.priority }}</p>
+          </div>
+          <div class="detail-section">
+            <label class="detail-label">Due Date</label>
+            <p class="detail-value">{{ detailTask.dueDate || '—' }}</p>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-cancel" (click)="showDetailModal = false">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
 
 <!-- Update Status / Comment Modal -->
 @if (showEditModal) {

@@ -28,6 +28,7 @@ export class ManagerDashboardComponent implements OnInit {
 
   page = 1;
   pageSize = 10;
+  readonly pageSizeOptions = [10, 25, 50, 100];
   total = 0;
 
   gridApi: GridApi | null = null;
@@ -35,14 +36,28 @@ export class ManagerDashboardComponent implements OnInit {
   readonly defaultColDef: ColDef = { resizable: true };
 
   readonly colDefs: ColDef[] = [
-    { headerName: '#', field: 'id', width: 60, sortable: false },
-    { headerName: 'Title', field: 'title', flex: 1, sortable: true },
-    { headerName: 'Description', field: 'description', flex: 1, sortable: false,
-      cellStyle: { color: '#64748b', fontSize: '0.875rem' },
-      valueFormatter: (p: any) => p.value || '—',
+    { headerName: '#', field: 'id', width: 60, sortable: false, cellStyle: { borderRight: '1px solid #e2e8f0' } },
+    {
+      headerName: 'Title', field: 'title', width: 180, sortable: true,
+      cellStyle: { borderRight: '1px solid #e2e8f0' },
+      cellRenderer: (p: any) => {
+        const title = (p.data?.title || '').replace(/</g, '&lt;');
+        const display = title.length > 50 ? title.slice(0, 50) + '…' : title;
+        const id = p.data?.id;
+        return `<button class="ag-action" data-action="detail" data-id="${id}" title="${title}" style="background:none;border:none;padding:0;color:#1d4ed8;cursor:pointer;font-size:inherit;font-family:inherit;text-align:left;text-decoration:underline;text-decoration-style:dotted;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px;display:block">${display}</button>`;
+      },
+    },
+    {
+      headerName: 'Description', field: 'description', flex: 1, sortable: false,
+      cellStyle: { color: '#64748b', fontSize: '0.875rem', borderRight: '1px solid #e2e8f0', wordBreak: 'break-word', whiteSpace: 'normal', lineHeight: '1.4' },
+      cellRenderer: (p: any) => {
+        const v = (p.value || '').replace(/</g, '&lt;');
+        return v.length > 250 ? v.slice(0, 247) + '…' : (v || '—');
+      },
     },
     {
       headerName: 'Priority', field: 'priority', width: 110, sortable: true,
+      cellStyle: { borderRight: '1px solid #e2e8f0' },
       cellRenderer: (p: any) => {
         const v = p.value || '';
         const s: Record<string, string> = {
@@ -55,6 +70,7 @@ export class ManagerDashboardComponent implements OnInit {
     },
     {
       headerName: 'Status', field: 'status', width: 140, sortable: true,
+      cellStyle: { borderRight: '1px solid #e2e8f0' },
       cellRenderer: (p: any) => {
         const v = p.value || 'open';
         const map: Record<string, { s: string; label: string }> = {
@@ -69,10 +85,17 @@ export class ManagerDashboardComponent implements OnInit {
     {
       headerName: 'Due Date', field: 'dueDate', width: 120, sortable: true,
       valueFormatter: (p: any) => p.value || '—',
-      cellStyle: { color: '#64748b', fontSize: '0.875rem' },
+      cellStyle: { color: '#64748b', fontSize: '0.875rem', borderRight: '1px solid #e2e8f0' },
     },
-    { headerName: 'Assigned To', field: 'assignedToName', width: 150, sortable: false,
+    {
+      headerName: 'Assigned To', field: 'assignedToName', width: 150, sortable: false,
       valueFormatter: (p: any) => p.value || '—',
+      cellStyle: { borderRight: '1px solid #e2e8f0' },
+    },
+    {
+      headerName: 'Manager', field: 'managerName', width: 150, sortable: false,
+      valueFormatter: (p: any) => p.value || '—',
+      cellStyle: { color: '#64748b', fontSize: '0.875rem', borderRight: '1px solid #e2e8f0' },
     },
     {
       headerName: 'Actions', sortable: false, width: 175, suppressSizeToFit: true,
@@ -94,6 +117,8 @@ export class ManagerDashboardComponent implements OnInit {
   formModel: any = { title: '', description: '', priority: 'medium', dueDate: '', assignedTo: undefined };
   showComments = false;
   comments: any[] = [];
+  showDetailModal = false;
+  detailTask: any = null;
   teamMembers: Array<{ id: number; name: string; email: string }> = [];
   assigneeText = '';
   assigneeId: number | null = null;
@@ -158,6 +183,7 @@ export class ManagerDashboardComponent implements OnInit {
     const btn = target.closest('[data-action]') as HTMLElement;
     if (!btn) return;
     const action = btn.getAttribute('data-action');
+    if (action === 'detail' && event.data) { this.detailTask = event.data; this.showDetailModal = true; }
     if (action === 'edit' && event.data) this.openEdit(event.data);
     if (action === 'comments' && event.data) this.viewComments(event.data);
   }

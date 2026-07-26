@@ -58,9 +58,18 @@ class AppController {
         if (existingUser) {
           return res.status(409).json({ error: 'An account with this email already exists', field: 'email' });
         }
-        // Normalize requested role: only allow 'manager' or 'user' via registration; admin must be created by admins
         let requestedRole = (parsed.data as any).role || 'user';
-        if (!['user', 'manager'].includes(requestedRole)) requestedRole = 'user';
+        if (requestedRole === 'admin') {
+          const existingAdmin = await new Promise<any>((resolve, reject) => {
+            db.get("SELECT id FROM users WHERE role = 'admin' LIMIT 1", (err: Error | null, row: any) => {
+              if (err) return reject(err);
+              resolve(row || null);
+            });
+          });
+          if (existingAdmin) {
+            return res.status(400).json({ error: 'An admin account already exists. Ask your admin to create your account via the Users panel.' });
+          }
+        }
         // Create user as active so they can log in immediately
         const user = await createUser({ ...parsed.data, role: requestedRole, status: 'active', db });
         // Auto-issue token so frontend can auto-login
@@ -156,6 +165,26 @@ class AppController {
     if (requestUrl === '/api/admin/users' && req.method === 'GET') {
       if (!req.user || req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
       return res.json({ users: await listUsers(await this.database) });
+    }
+
+    if (requestUrl === '/api/admin/users' && req.method === 'POST') {
+      if (!req.user || req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const parsed = registrationWithRoleSchema.safeParse(req.body);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        return res.status(400).json({ error: issue.message, field: issue.path[0] });
+      }
+      const db = await this.database;
+      const existing = await findUserByEmail({ email: parsed.data.email, db });
+      if (existing) return res.status(409).json({ error: 'An account with this email already exists', field: 'email' });
+      const role = (parsed.data as any).role || 'user';
+      try {
+        const user = await createUser({ ...parsed.data, role, status: 'active', db });
+        return res.status(201).json({ user });
+      } catch (error: any) {
+        if (error?.message?.includes('UNIQUE constraint failed')) return res.status(409).json({ error: 'An account with this email already exists', field: 'email' });
+        return res.status(500).json({ error: 'Unable to create user' });
+      }
     }
 
     if (requestUrl === '/api/admin/dashboard' && req.method === 'GET') {
@@ -349,6 +378,7 @@ class AppController {
           db.all(sql, params, (err: Error | null, rows: any[]) => { if (err) return reject(err); resolve(rows || []); });
         });
         const tasks = (rows || []).map((r: any) => this.normalizeTask(r));
+        try { await this.enrichWithManagerNames(tasks, db); } catch (_) {}
         return res.json({ tasks, total: tasks.length, page: 1, pageSize: tasks.length });
       }
 
@@ -361,6 +391,7 @@ class AppController {
         db.all(sql, [...params, Number(pageSize), offset], (err: Error | null, rows: any[]) => { if (err) return reject(err); resolve(rows || []); });
       });
       const tasks = (rows || []).map((r: any) => this.normalizeTask(r));
+      try { await this.enrichWithManagerNames(tasks, db); } catch (_) {}
       return res.json({ tasks, total: total || 0, page, pageSize });
     }
 
@@ -446,30 +477,16 @@ class AppController {
       if (req.user.role === 'user' && task.assignedTo !== req.user!.id) return res.status(403).json({ error: 'This task is not assigned to you' });
       if (req.user.role === 'manager' && task.createdBy !== req.user!.id) return res.status(403).json({ error: 'You can only update tasks you created' });
       // Accept UI-friendly status values and enforce allowed transitions
-      const allowedStatuses = ['new', 'in-progress', 'completed'];
+      const allowedStatuses = ['open', 'new', 'in-progress', 'completed'];
       const nextStatus = req.body?.status;
-      if (!allowedStatuses.includes(nextStatus)) return res.status(400).json({ error: `Status must be one of: ${allowedStatuses.join(', ')}`, field: 'status' });
-      // enforce transitions: once moved forward it can't go back to 'new'
+      if (!allowedStatuses.includes(nextStatus)) return res.status(400).json({ error: `Status must be one of: open, in-progress, completed`, field: 'status' });
       const normalizeStatus = (s: any) => {
         const v = String(s || '').trim();
-        const map: Record<string, string> = { new: 'open', todo: 'open', in_progress: 'in-progress', 'in-progress': 'in-progress', completed: 'completed', done: 'completed' };
+        const map: Record<string, string> = { new: 'open', todo: 'open', open: 'open', in_progress: 'in-progress', 'in-progress': 'in-progress', completed: 'completed', done: 'completed' };
         return map[v] || v || 'open';
       };
       const currentStatusNorm = normalizeStatus(task.status);
       const nextStatusNorm = normalizeStatus(nextStatus);
-      // status transition validated
-      const transitions: Record<string, string[]> = {
-        'open': ['in-progress', 'completed'],
-        'in-progress': ['completed'],
-        'completed': [],
-      };
-      // allow keeping the same status; admin can set any status freely
-      if (nextStatusNorm !== currentStatusNorm && req.user.role !== 'admin') {
-        const allowedNext = transitions[currentStatusNorm] || [];
-        if (!allowedNext.includes(nextStatusNorm)) {
-          return res.status(400).json({ error: `Invalid status transition from ${currentStatusNorm} to ${nextStatusNorm}` });
-        }
-      }
       // write the normalized status to DB
       req.body.status = nextStatusNorm;
       const updatedInfo: any = await new Promise((resolve, reject) => {
@@ -481,8 +498,8 @@ class AppController {
       });
       // Audit log: oldValue captured before the UPDATE above; newValue is the normalized status
       try {
-        db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)',
-          ['task', Number(taskStatusMatch[1]), 'status_change', req.user?.id || null, currentStatusNorm, nextStatusNorm], () => {});
+        db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, field, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          ['task', Number(taskStatusMatch[1]), 'update', req.user?.id || null, 'status', currentStatusNorm, nextStatusNorm], () => {});
       } catch (_) {}
       return res.json({ task: { ...task, status: updatedInfo.status } });
     }
@@ -508,7 +525,26 @@ class AppController {
         const updated = await new Promise((resolve, reject) => {
           db.run('UPDATE tasks SET title = ?, description = ?, priority = ?, due_date = ?, assigned_to = ?, assigned_to_name = ? WHERE id = ?', [title || task!.title, description || task!.description, priority || task!.priority, dueDate || task!.dueDate || '', assignedTo ? Number(assignedTo) : task!.assignedTo, assigneeName, id], function (this: any, err: Error | null) { if (err) return reject(err); resolve({ changes: this.changes }); });
         });
-        try { db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)', ['task', id, 'update', req.user?.id || null, JSON.stringify(task), JSON.stringify({ title, description, priority, dueDate, assignedTo })], () => {}); } catch (_) {}
+        // One audit row per changed field
+        try {
+          const fieldChanges: Array<{ field: string; oldVal: any; newVal: any }> = [
+            { field: 'title',          oldVal: task!.title,               newVal: title || task!.title },
+            { field: 'description',    oldVal: task!.description,         newVal: description !== undefined ? description : task!.description },
+            { field: 'priority',       oldVal: task!.priority,            newVal: priority || task!.priority },
+            { field: 'dueDate',        oldVal: task!.dueDate || '',       newVal: dueDate || task!.dueDate || '' },
+            { field: 'assignedTo',     oldVal: task!.assignedTo ?? '',    newVal: assignedTo ? Number(assignedTo) : (task!.assignedTo ?? '') },
+            { field: 'assignedToName', oldVal: task!.assignedToName || '', newVal: assigneeName || '' },
+          ];
+          for (const fc of fieldChanges) {
+            if (String(fc.oldVal) !== String(fc.newVal)) {
+              db.run(
+                'INSERT INTO audit_logs (entityType, entityId, action, userId, field, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                ['task', id, 'update', req.user?.id || null, fc.field, String(fc.oldVal), String(fc.newVal)],
+                () => {}
+              );
+            }
+          }
+        } catch (_) {}
         const rawNew: any = await new Promise((resolve, reject) => { db.get('SELECT * FROM tasks WHERE id = ?', [id], (err: Error | null, row: any) => { if (err) return reject(err); resolve(row || null); }); });
         return res.json({ task: this.normalizeTask(rawNew) });
       }
@@ -518,7 +554,18 @@ class AppController {
         const rawTask: any = await new Promise((resolve, reject) => { db.get('SELECT * FROM tasks WHERE id = ?', [id], (err: Error | null, row: any) => { if (err) return reject(err); resolve(row || null); }); });
         if (!rawTask) return res.status(404).json({ error: 'Task not found' });
         await new Promise((resolve, reject) => { db.run('DELETE FROM tasks WHERE id = ?', [id], function (this: any, err: Error | null) { if (err) return reject(err); resolve(undefined); }); });
-        try { db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)', ['task', id, 'delete', req.user?.id || null, JSON.stringify(rawTask), null], () => {}); } catch (_) {}
+        try {
+          const snapshot = {
+            title: rawTask.title,
+            description: rawTask.description,
+            status: rawTask.status,
+            priority: rawTask.priority,
+            dueDate: rawTask.due_date,
+            assignedTo: rawTask.assigned_to,
+            assignedToName: rawTask.assigned_to_name,
+          };
+          db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)', ['task', id, 'delete', req.user?.id || null, JSON.stringify(snapshot), null], () => {});
+        } catch (_) {}
         return res.status(204).send();
       }
 
@@ -598,10 +645,14 @@ class AppController {
 
     if (requestUrl === '/api/admin/audit' && req.method === 'GET') {
       if (!req.user || req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
-      const entityType = typeof req.query.entityType === 'string' ? req.query.entityType : undefined;
+      const entityType = typeof req.query.entityType === 'string' ? req.query.entityType : 'task';
       const entityId = req.query.entityId !== undefined ? Number(req.query.entityId) : undefined;
-      const logs = await listAuditLogs({ db: await this.database, entityType, entityId });
-      return res.json({ audit: logs });
+      const page = Number(req.query.page || 1);
+      const pageSize = Math.min(Number(req.query.pageSize || 25), 100);
+      const sortBy = typeof req.query.sortBy === 'string' ? req.query.sortBy : 'id';
+      const sortDir = req.query.sortDir === 'ASC' ? 'ASC' : 'DESC';
+      const { rows, total } = await listAuditLogs({ db: await this.database, entityType, entityId, page, pageSize, sortBy, sortDir });
+      return res.json({ audit: rows, total, page, pageSize });
     }
 
     if (req.method === 'GET') {
@@ -631,9 +682,26 @@ class AppController {
       dueDate: row.due_date || row.dueDate || null,
       assignedTo: row.assigned_to ?? row.assignedTo ?? null,
       assignedToName: row.assigned_to_name || row.assignedToName || null,
+      managerName: row.manager_name || null,
       createdBy: row.created_by ?? row.createdBy ?? null,
       createdAt: row.created_at || row.createdAt || null,
     };
+  }
+
+  private async enrichWithManagerNames(tasks: any[], db: any): Promise<void> {
+    const assignedIds = [...new Set(tasks.filter(t => t?.assignedTo != null).map(t => t!.assignedTo as number))];
+    if (!assignedIds.length) return;
+    const placeholders = assignedIds.map(() => '?').join(',');
+    const mgrs: any[] = await new Promise((resolve) => {
+      db.all(
+        `SELECT ep.user_id, u.name as manager_name FROM employee_profiles ep JOIN users u ON u.id = ep.manager_id WHERE ep.user_id IN (${placeholders})`,
+        assignedIds,
+        (err: Error | null, rows: any[]) => resolve(err ? [] : (rows || []))
+      );
+    });
+    const mgMap: Record<number, string> = {};
+    mgrs.forEach(r => { mgMap[r.user_id] = r.manager_name; });
+    tasks.forEach(t => { if (t) t.managerName = mgMap[t.assignedTo] ?? null; });
   }
 
   private canAccessEmployee(user: AuthenticatedUser, employee: any): boolean {

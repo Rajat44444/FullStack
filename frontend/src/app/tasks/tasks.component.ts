@@ -35,6 +35,14 @@ export class TasksComponent implements OnInit {
   // Audit modal
   showAuditModal = false;
   auditLogs: any[] = [];
+  auditPage = 1;
+  auditPageSize = 10;
+  auditTotal = 0;
+  auditTaskId: number | null = null;
+
+  // Detail modal
+  showDetailModal = false;
+  detailRow: any = null;
 
   // Filters & pagination
   search = '';
@@ -42,6 +50,7 @@ export class TasksComponent implements OnInit {
   priorityFilter = '';
   page = 1;
   pageSize = 10;
+  readonly pageSizeOptions = [10, 25, 50, 100];
   total = 0;
 
   constructor(
@@ -153,18 +162,56 @@ export class TasksComponent implements OnInit {
     });
   }
 
+  // ── Detail modal ────────────────────────────────────────────────────────────
+
+  openDetail(row: any): void { this.detailRow = row; this.showDetailModal = true; }
+
   // ── Audit modal ────────────────────────────────────────────────────────────
 
   showAudit(id: number): void {
-    this.tasks.audit(id).subscribe({
-      next: ({ audit }) => { this.auditLogs = audit || []; this.showAuditModal = true; },
+    this.auditTaskId = id;
+    this.auditPage = 1;
+    this.loadAuditPage();
+  }
+
+  loadAuditPage(): void {
+    if (!this.auditTaskId) return;
+    this.tasks.audit(this.auditTaskId).subscribe({
+      next: ({ audit }) => {
+        this.auditLogs = audit || [];
+        this.auditTotal = this.auditLogs.length;
+        this.showAuditModal = true;
+      },
       error: () => this.toast.error('Unable to fetch audit log'),
     });
+  }
+
+  auditPrevPage(): void { if (this.auditPage > 1) { this.auditPage--; this.loadAuditPage(); } }
+  auditNextPage(): void { if (this.auditPage * this.auditPageSize < this.auditTotal) { this.auditPage++; this.loadAuditPage(); } }
+  get auditTotalPages(): number { return Math.max(1, Math.ceil(this.auditTotal / this.auditPageSize)); }
+  get pagedAuditLogs(): any[] {
+    const start = (this.auditPage - 1) * this.auditPageSize;
+    return this.auditLogs.slice(start, start + this.auditPageSize);
+  }
+
+  formatAuditValue(val: string | null | undefined): string {
+    if (!val) return '—';
+    try {
+      const obj = JSON.parse(val);
+      if (typeof obj === 'object' && obj !== null) {
+        return Object.entries(obj)
+          .filter(([, v]) => v !== null && v !== undefined && v !== '')
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(' | ');
+      }
+    } catch (_) {}
+    return val.length > 250 ? val.slice(0, 247) + '…' : val;
   }
 
   // ── Pagination ─────────────────────────────────────────────────────────────
 
   prevPage(): void { if (this.page > 1) { this.page--; this.load(); } }
-  nextPage(): void { if (this.page * this.pageSize < this.total) { this.page++; this.load(); } }
+  nextPage(): void { if (this.page < this.totalPages) { this.page++; this.load(); } }
+  changePageSize(size: number): void { this.pageSize = size; this.page = 1; this.load(); }
   get totalPages(): number { return Math.max(1, Math.ceil(this.total / this.pageSize)); }
 }

@@ -18,7 +18,8 @@ export class AdminTasksComponent implements OnInit {
   users: any[] = [];
   total = 0;
   page = 1;
-  readonly pageSize = 10;
+  pageSize = 10;
+  readonly pageSizeOptions = [10, 25, 50, 100];
   search = '';
   filterStatus = '';
   filterPriority = '';
@@ -31,20 +32,28 @@ export class AdminTasksComponent implements OnInit {
   readonly defaultColDef: ColDef = { resizable: true };
 
   readonly colDefs: ColDef[] = [
-    { headerName: '#', field: 'id', width: 60, sortable: false },
+    { headerName: '#', field: 'id', width: 55, sortable: false, cellStyle: { borderRight: '1px solid #e2e8f0' } },
     {
-      headerName: 'Title', field: 'title', flex: 2, sortable: true,
+      headerName: 'Title', field: 'title', width: 160, sortable: true,
+      cellStyle: { borderRight: '1px solid #e2e8f0' },
       cellRenderer: (p: any) => {
         const title = (p.data?.title || '').replace(/</g, '&lt;');
-        const desc = (p.data?.description || '').replace(/</g, '&lt;');
-        return `<div style="line-height:1.4;padding:6px 0">
-          <div style="font-weight:500;color:#0f172a">${title}</div>
-          ${desc ? `<div style="font-size:0.78rem;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px">${desc}</div>` : ''}
-        </div>`;
+        const display = title.length > 50 ? title.slice(0, 50) + '…' : title;
+        const id = p.data?.id;
+        return `<button class="ag-action" data-action="detail" data-id="${id}" title="${title}" style="background:none;border:none;padding:0;color:#1d4ed8;cursor:pointer;font-size:inherit;font-family:inherit;text-align:left;text-decoration:underline;text-decoration-style:dotted;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;display:block">${display}</button>`;
       },
     },
     {
-      headerName: 'Status', field: 'status', width: 140, sortable: true,
+      headerName: 'Description', field: 'description', flex: 1, minWidth: 160, sortable: false,
+      cellStyle: { color: '#64748b', fontSize: '0.855rem', borderRight: '1px solid #e2e8f0', wordBreak: 'break-word', whiteSpace: 'normal', lineHeight: '1.4' },
+      cellRenderer: (p: any) => {
+        const v = (p.value || '').replace(/</g, '&lt;');
+        return v.length > 250 ? v.slice(0, 247) + '…' : (v || '—');
+      },
+    },
+    {
+      headerName: 'Status', field: 'status', width: 120, sortable: true,
+      cellStyle: { borderRight: '1px solid #e2e8f0' },
       cellRenderer: (p: any) => {
         const v = p.value || 'open';
         const map: Record<string, { s: string; label: string }> = {
@@ -57,7 +66,8 @@ export class AdminTasksComponent implements OnInit {
       },
     },
     {
-      headerName: 'Priority', field: 'priority', width: 110, sortable: true,
+      headerName: 'Priority', field: 'priority', width: 100, sortable: true,
+      cellStyle: { borderRight: '1px solid #e2e8f0' },
       cellRenderer: (p: any) => {
         const v = p.value || '';
         const s: Record<string, string> = {
@@ -69,23 +79,29 @@ export class AdminTasksComponent implements OnInit {
       },
     },
     {
-      headerName: 'Assigned To', field: 'assignedToName', width: 150, sortable: false,
+      headerName: 'Assigned To', field: 'assignedToName', width: 130, sortable: false,
       valueFormatter: (p: any) => p.value || '—',
+      cellStyle: { borderRight: '1px solid #e2e8f0' },
     },
     {
-      headerName: 'Due Date', field: 'dueDate', width: 120, sortable: true,
+      headerName: 'Manager', field: 'managerName', width: 120, sortable: false,
       valueFormatter: (p: any) => p.value || '—',
-      cellStyle: { color: '#64748b', fontSize: '0.875rem' },
+      cellStyle: { color: '#64748b', fontSize: '0.875rem', borderRight: '1px solid #e2e8f0' },
     },
     {
-      headerName: 'Actions', sortable: false, width: 165, suppressSizeToFit: true,
+      headerName: 'Due Date', field: 'dueDate', width: 110, sortable: true,
+      valueFormatter: (p: any) => p.value || '—',
+      cellStyle: { color: '#64748b', fontSize: '0.875rem', borderRight: '1px solid #e2e8f0' },
+    },
+    {
+      headerName: 'Actions', sortable: false, width: 140, suppressSizeToFit: true,
       cellRenderer: (p: any) => {
         const id = p.data?.id;
-        return `<div style="display:flex;gap:6px;align-items:center;height:100%">
+        return `<div style="display:flex;gap:5px;align-items:center;height:100%">
           <button class="ag-action" data-action="edit" data-id="${id}"
-            style="padding:4px 10px;border-radius:6px;font-size:0.8rem;font-weight:600;cursor:pointer;border:none;background:#eff6ff;color:#1d4ed8;font-family:inherit">Edit</button>
+            style="padding:3px 9px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;border:none;background:#eff6ff;color:#1d4ed8;font-family:inherit">Edit</button>
           <button class="ag-action" data-action="delete" data-id="${id}"
-            style="padding:4px 10px;border-radius:6px;font-size:0.8rem;font-weight:600;cursor:pointer;border:none;background:#fef2f2;color:#dc2626;font-family:inherit">Delete</button>
+            style="padding:3px 9px;border-radius:6px;font-size:0.78rem;font-weight:600;cursor:pointer;border:none;background:#fef2f2;color:#dc2626;font-family:inherit">Delete</button>
         </div>`;
       },
     },
@@ -94,6 +110,8 @@ export class AdminTasksComponent implements OnInit {
   editTask: any = null;
   deleteTaskId: number | null = null;
   isSaving = false;
+  showDetailModal = false;
+  detailTask: any = null;
 
   private readonly fb = inject(FormBuilder);
   readonly editForm = this.fb.nonNullable.group({
@@ -137,6 +155,7 @@ export class AdminTasksComponent implements OnInit {
   applyFilters(): void { this.page = 1; this.loadTasks(); }
   prevPage(): void { if (this.page > 1) { this.page--; this.loadTasks(); } }
   nextPage(): void { if (this.page < this.totalPages) { this.page++; this.loadTasks(); } }
+  changePageSize(size: number): void { this.pageSize = size; this.page = 1; this.loadTasks(); }
 
   onGridReady(params: GridReadyEvent): void { this.gridApi = params.api; }
 
@@ -153,13 +172,21 @@ export class AdminTasksComponent implements OnInit {
     this.loadTasks();
   }
 
+  openAuditLogs(): void {
+    window.open('/admin/audit', '_blank');
+  }
+
   onCellClicked(event: CellClickedEvent): void {
     const target = event.event?.target as HTMLElement;
     if (!target) return;
     const btn = target.closest('[data-action]') as HTMLElement;
     if (!btn) return;
     const action = btn.getAttribute('data-action');
+    if (action === 'detail' && event.data) { this.detailTask = event.data; this.showDetailModal = true; }
     if (action === 'edit' && event.data) this.openEdit(event.data);
+    if (action === 'audit' && event.data) {
+      window.open(`/admin/audit?entityType=task&entityId=${event.data.id}`, '_blank');
+    }
     if (action === 'delete' && event.data) this.confirmDelete(event.data.id);
   }
 

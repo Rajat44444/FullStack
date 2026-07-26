@@ -76,7 +76,9 @@
       <select id="role" formControlName="role">
         <option value="user">User</option>
         <option value="manager">Manager</option>
+        <option value="admin">Admin</option>
       </select>
+      <small class="hint">Admin: only allowed when no admin exists yet. If an admin already exists, ask them to create your account.</small>
     </div>
 
     @if (message) {

@@ -48,8 +48,12 @@
           @for (row of rowData; track row.id) {
             <tr>
               <td>{{ row.id }}</td>
-              <td>{{ row.title }}</td>
-              <td class="desc-cell">{{ row.description }}</td>
+              <td class="title-cell">
+                <button class="title-link" (click)="openDetail(row)" title="Click to view full details">
+                  {{ row.title.length > 50 ? (row.title | slice:0:50) + '…' : row.title }}
+                </button>
+              </td>
+              <td class="desc-cell">{{ row.description && row.description.length > 250 ? (row.description | slice:0:247) + '…' : (row.description || '—') }}</td>
               <td><span class="badge badge--{{ row.priority }}">{{ row.priority }}</span></td>
               <td><span class="status-badge status--{{ row.status }}">{{ row.status === 'open' ? 'Open' : row.status === 'in-progress' ? 'In Progress' : 'Completed' }}</span></td>
               <td>{{ row.dueDate || '—' }}</td>
@@ -72,14 +76,64 @@
     </div>
   }
 
-  @if (total > pageSize) {
-    <div class="pagination">
-      <button (click)="prevPage()" [disabled]="page <= 1">Prev</button>
-      <span>Page {{ page }} / {{ totalPages }} ({{ total }} total)</span>
-      <button (click)="nextPage()" [disabled]="page * pageSize >= total">Next</button>
+  <div class="pagination">
+    <button class="page-btn" (click)="prevPage()" [disabled]="page <= 1">← Prev</button>
+    <div class="page-numbers">
+      @for (p of [].constructor(totalPages); track $index) {
+        <button class="page-num" [class.active]="page === $index + 1" (click)="page = $index + 1; load()">{{ $index + 1 }}</button>
+      }
     </div>
-  }
+    <button class="page-btn" (click)="nextPage()" [disabled]="page >= totalPages">Next →</button>
+    <div class="page-size-wrap">
+      <span class="page-label">Rows per page:</span>
+      <select class="page-size-select" [ngModel]="pageSize" (ngModelChange)="changePageSize($event)">
+        @for (s of pageSizeOptions; track s) {
+          <option [value]="s">{{ s }}</option>
+        }
+      </select>
+    </div>
+    <span class="page-info">{{ total }} total</span>
+  </div>
 </div>
+
+<!-- Detail Modal (title + full description) -->
+@if (showDetailModal && detailRow) {
+  <div class="modal">
+    <div class="modal-backdrop" (click)="showDetailModal = false"></div>
+    <div class="modal-content">
+      <h3>Task Details</h3>
+      <div class="detail-field">
+        <span class="detail-label">Title</span>
+        <p class="detail-value">{{ detailRow.title }}</p>
+      </div>
+      <div class="detail-field">
+        <span class="detail-label">Description</span>
+        <p class="detail-value detail-desc">{{ detailRow.description || '—' }}</p>
+      </div>
+      <div class="detail-row-grid">
+        <div class="detail-field">
+          <span class="detail-label">Status</span>
+          <p class="detail-value"><span class="status-badge status--{{ detailRow.status }}">{{ detailRow.status === 'open' ? 'Open' : detailRow.status === 'in-progress' ? 'In Progress' : 'Completed' }}</span></p>
+        </div>
+        <div class="detail-field">
+          <span class="detail-label">Priority</span>
+          <p class="detail-value"><span class="badge badge--{{ detailRow.priority }}">{{ detailRow.priority }}</span></p>
+        </div>
+        <div class="detail-field">
+          <span class="detail-label">Due Date</span>
+          <p class="detail-value">{{ detailRow.dueDate || '—' }}</p>
+        </div>
+        <div class="detail-field">
+          <span class="detail-label">Assigned To</span>
+          <p class="detail-value">{{ detailRow.assignedToName || detailRow.assignedTo || '—' }}</p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="ghost" (click)="showDetailModal = false">Close</button>
+      </div>
+    </div>
+  </div>
+}
 
 <!-- Create / Edit Modal (manager/admin only) -->
 @if (showForm && canManage) {
@@ -89,11 +143,11 @@
       <h3>{{ formMode === 'create' ? 'Create Task' : 'Edit Task' }}</h3>
       <div class="form-row">
         <label>Title <span class="required">*</span></label>
-        <input [(ngModel)]="formModel.title" placeholder="Minimum 3 characters" />
+        <input [(ngModel)]="formModel.title" placeholder="Minimum 3 characters" maxlength="50" />
       </div>
       <div class="form-row">
         <label>Description <span class="required">*</span></label>
-        <textarea [(ngModel)]="formModel.description" placeholder="Minimum 5 characters"></textarea>
+        <textarea [(ngModel)]="formModel.description" placeholder="Minimum 5 characters" maxlength="250"></textarea>
       </div>
       <div class="form-row">
         <label>Priority</label>
@@ -165,22 +219,40 @@
 @if (showAuditModal) {
   <div class="modal">
     <div class="modal-backdrop" (click)="showAuditModal = false"></div>
-    <div class="modal-content">
+    <div class="modal-content modal-lg">
       <h3>Audit Log</h3>
       @if (auditLogs.length === 0) {
         <div class="state-msg">No audit entries.</div>
       } @else {
-        <ul class="audit-list">
-          @for (l of auditLogs; track l.id) {
-            <li class="audit-item">
-              <span class="audit-action">{{ l.action }}</span>
-              <span class="audit-meta">by user #{{ l.userId || '?' }} — {{ l.createdAt | date:'short' }}</span>
-              @if (l.newValue) {
-                <div class="audit-value">→ {{ l.newValue }}</div>
-              }
-            </li>
-          }
-        </ul>
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th>By</th>
+              <th>Time</th>
+              <th>Old Value</th>
+              <th>New Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (l of pagedAuditLogs; track l.id) {
+              <tr>
+                <td><span class="audit-action-badge audit-action-{{ l.action }}">{{ l.action.replace('_', ' ').toUpperCase() }}</span></td>
+                <td class="audit-user">#{{ l.userId || '?' }}</td>
+                <td class="audit-time">{{ l.createdAt | date:'short' }}</td>
+                <td class="audit-val">{{ formatAuditValue(l.oldValue) }}</td>
+                <td class="audit-val audit-val--new">{{ formatAuditValue(l.newValue) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (auditTotal > auditPageSize) {
+          <div class="audit-pagination">
+            <button (click)="auditPrevPage()" [disabled]="auditPage <= 1">Prev</button>
+            <span>Page {{ auditPage }} / {{ auditTotalPages }} ({{ auditTotal }} entries)</span>
+            <button (click)="auditNextPage()" [disabled]="auditPage >= auditTotalPages">Next</button>
+          </div>
+        }
       }
       <div class="modal-actions">
         <button class="ghost" (click)="showAuditModal = false">Close</button>

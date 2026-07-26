@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Task Manager API",
+    "name": "Task Management System API",
     "_postman_id": "task-manager-api-v1",
     "description": "Full-stack Task Management Application API — Node.js + Express + SQLite. Base URL: http://localhost:3000",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"

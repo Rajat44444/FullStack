@@ -58,75 +58,35 @@ export class AdminAuditComponent implements OnInit {
   load(): void {
     this.isLoading = true;
     const params: any = {
-      entityType: 'task',
       page: this.page,
       pageSize: this.pageSize,
       sortBy: this.sortBy,
       sortDir: this.sortDir,
     };
     if (this.entityId) params['entityId'] = this.entityId;
-    this.http.get<{ audit: any[]; total: number; page: number }>('/api/admin/audit', { params }).subscribe({
-      next: (res) => {
-        this.logs = res.audit || [];
-        this.total = res.total || 0;
-        this.isLoading = false;
-      },
+    this.http.get<{ audit: any[]; total: number }>('/api/admin/audit', { params }).subscribe({
+      next: (res) => { this.logs = res.audit || []; this.total = res.total || 0; this.isLoading = false; },
       error: () => { this.logs = []; this.total = 0; this.isLoading = false; },
     });
   }
 
   openInNewTab(): void {
-    const params = new URLSearchParams({ entityType: 'task' });
+    const params = new URLSearchParams();
     if (this.entityId) params.set('entityId', this.entityId);
-    window.open(`/admin/audit?${params.toString()}`, '_blank');
+    const qs = params.toString();
+    window.open(`/admin/audit${qs ? '?' + qs : ''}`, '_blank');
   }
 
-  isNewFormat(log: any): boolean { return !!log.field; }
-
-  truncate(val: string | null | undefined, max = 250): string {
-    if (!val) return '—';
-    return val.length > max ? val.slice(0, max - 1) + '…' : val;
-  }
-
-  getFieldDiff(log: any): Array<{ field: string; old: string; new: string }> {
-    if (log.action !== 'update') return [];
-    try {
-      const oldObj = JSON.parse(log.oldValue || '{}');
-      const newObj = JSON.parse(log.newValue || '{}');
-      const diffs: Array<{ field: string; old: string; new: string }> = [];
-      const keys = new Set([...Object.keys(oldObj), ...Object.keys(newObj)]);
-      for (const k of keys) {
-        const o = String(oldObj[k] ?? '');
-        const n = String(newObj[k] ?? '');
-        if (o !== n) {
-          diffs.push({ field: k, old: o.slice(0, 80) || '—', new: n.slice(0, 80) || '—' });
-        }
-      }
-      return diffs;
-    } catch (_) { return []; }
-  }
-
-  formatSnapshot(val: string | null | undefined): string {
-    if (!val) return '—';
-    try {
-      const obj = JSON.parse(val);
-      if (typeof obj === 'object' && obj !== null && !Array.isArray(obj)) {
-        const lines = Object.entries(obj)
-          .filter(([, v]) => v !== null && v !== undefined && v !== '')
-          .map(([k, v]) => `${k}: ${String(v).length > 60 ? String(v).slice(0, 57) + '…' : v}`);
-        const joined = lines.join('\n');
-        return joined.length > 250 ? joined.slice(0, 247) + '…' : joined;
-      }
-    } catch (_) {}
-    return val.length > 250 ? val.slice(0, 247) + '…' : val;
+  displayValue(val: string | null | undefined): string {
+    if (val == null || val === '') return '—';
+    return val.length > 120 ? val.slice(0, 117) + '…' : val;
   }
 
   actionStyle(action: string): Record<string, string> {
     const styles: Record<string, Record<string, string>> = {
-      create:            { background: '#dcfce7', color: '#166534' },
-      update:            { background: '#dbeafe', color: '#1e40af' },
-      delete:            { background: '#fee2e2', color: '#991b1b' },
-      update_status_role:{ background: '#f3e8ff', color: '#6b21a8' },
+      create: { background: '#dcfce7', color: '#166534' },
+      update: { background: '#dbeafe', color: '#1e40af' },
+      delete: { background: '#fee2e2', color: '#991b1b' },
     };
     return styles[action] || { background: '#f1f5f9', color: '#475569' };
   }

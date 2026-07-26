@@ -234,7 +234,15 @@ class AppController {
           if (error) return resolve(res.status(500).json({ error: 'Unable to delete user' }));
           if (!this.changes) return resolve(res.status(404).json({ error: 'User not found' }));
           try {
-            await createAuditLog({ entityType: 'user', entityId: targetId, action: 'delete', userId: req.user?.id, oldValue: JSON.stringify(userToDelete), newValue: null, db });
+            const userDeleteFields = [
+              { field: 'name',   val: userToDelete.name },
+              { field: 'email',  val: userToDelete.email },
+              { field: 'role',   val: userToDelete.role },
+              { field: 'status', val: userToDelete.status },
+            ];
+            for (const f of userDeleteFields) {
+              await createAuditLog({ entityType: 'user', entityId: targetId, action: 'delete', userId: req.user?.id, field: f.field, oldValue: String(f.val ?? ''), newValue: null, db });
+            }
           } catch (_) {}
           return resolve(res.json({ message: 'User deleted' }));
         });
@@ -469,9 +477,24 @@ class AppController {
         } else throw err;
       }
       const task = { id: createdId, title: title.trim(), description: description?.trim() || '', status: 'open', priority, dueDate: dueDate || null, assignedTo: assignedTo ? Number(assignedTo) : null, createdBy: req.user!.id };
-      // insert audit log (best-effort)
+      // insert one audit row per field (best-effort)
       try {
-        db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)', ['task', task.id, 'create', req.user?.id || null, null, JSON.stringify(task)], () => {});
+        const assignee = assignedTo ? await findUserById({ id: Number(assignedTo), db }) : null;
+        const createFields = [
+          { field: 'title',          val: task.title },
+          { field: 'description',    val: task.description },
+          { field: 'status',         val: task.status },
+          { field: 'priority',       val: task.priority },
+          { field: 'dueDate',        val: task.dueDate || '' },
+          { field: 'assignedTo',     val: task.assignedTo != null ? String(task.assignedTo) : '' },
+          { field: 'assignedToName', val: assignee ? assignee.name : '' },
+        ];
+        for (const f of createFields) {
+          if (f.val !== '' && f.val != null) {
+            db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, field, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?, ?)',
+              ['task', task.id, 'create', req.user?.id || null, f.field, null, String(f.val)], () => {});
+          }
+        }
       } catch (_) {}
       return res.status(201).json({ task });
     }
@@ -569,16 +592,21 @@ class AppController {
         if (!rawTask) return res.status(404).json({ error: 'Task not found' });
         await new Promise((resolve, reject) => { db.run('DELETE FROM tasks WHERE id = ?', [id], function (this: any, err: Error | null) { if (err) return reject(err); resolve(undefined); }); });
         try {
-          const snapshot = {
-            title: rawTask.title,
-            description: rawTask.description,
-            status: rawTask.status,
-            priority: rawTask.priority,
-            dueDate: rawTask.due_date,
-            assignedTo: rawTask.assigned_to,
-            assignedToName: rawTask.assigned_to_name,
-          };
-          db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)', ['task', id, 'delete', req.user?.id || null, JSON.stringify(snapshot), null], () => {});
+          const deleteFields = [
+            { field: 'title',          val: rawTask.title },
+            { field: 'description',    val: rawTask.description || '' },
+            { field: 'status',         val: rawTask.status },
+            { field: 'priority',       val: rawTask.priority },
+            { field: 'dueDate',        val: rawTask.due_date || '' },
+            { field: 'assignedTo',     val: rawTask.assigned_to != null ? String(rawTask.assigned_to) : '' },
+            { field: 'assignedToName', val: rawTask.assigned_to_name || '' },
+          ];
+          for (const f of deleteFields) {
+            if (f.val !== '' && f.val != null) {
+              db.run('INSERT INTO audit_logs (entityType, entityId, action, userId, field, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                ['task', id, 'delete', req.user?.id || null, f.field, String(f.val), null], () => {});
+            }
+          }
         } catch (_) {}
         return res.status(204).send();
       }

@@ -7,9 +7,7 @@
     </div>
     <div class="header-right">
       <span class="total-badge">{{ total }} record{{ total !== 1 ? 's' : '' }}</span>
-      <button class="btn-new-tab" (click)="openInNewTab()" title="Open current view in new tab">
-        ↗ New Tab
-      </button>
+      <button class="btn-new-tab" (click)="openInNewTab()">↗ New Tab</button>
     </div>
   </div>
 
@@ -28,82 +26,38 @@
       <table class="audit-table">
         <thead>
           <tr>
-            <th class="col-id sortable" (click)="sort('id')">
-              # <span class="sort-icon">{{ sortIcon('id') }}</span>
-            </th>
-            <th class="col-time sortable" (click)="sort('createdAt')">
-              Time <span class="sort-icon">{{ sortIcon('createdAt') }}</span>
-            </th>
-            <th class="col-entity sortable" (click)="sort('entityId')">
-              Task ID <span class="sort-icon">{{ sortIcon('entityId') }}</span>
-            </th>
-            <th class="col-action sortable" (click)="sort('action')">
-              Action <span class="sort-icon">{{ sortIcon('action') }}</span>
-            </th>
-            <th class="col-user sortable" (click)="sort('userId')">
-              User <span class="sort-icon">{{ sortIcon('userId') }}</span>
-            </th>
-            <th class="col-field sortable" (click)="sort('field')">
-              Field <span class="sort-icon">{{ sortIcon('field') }}</span>
-            </th>
-            <th class="col-value">Old Value</th>
-            <th class="col-value">New Value</th>
+            <th class="col-id sortable" (click)="sort('id')"># <span class="sort-icon">{{ sortIcon('id') }}</span></th>
+            <th class="col-time sortable" (click)="sort('createdAt')">TIME <span class="sort-icon">{{ sortIcon('createdAt') }}</span></th>
+            <th class="col-entity sortable" (click)="sort('entityId')">TASK ID <span class="sort-icon">{{ sortIcon('entityId') }}</span></th>
+            <th class="col-action sortable" (click)="sort('action')">ACTION <span class="sort-icon">{{ sortIcon('action') }}</span></th>
+            <th class="col-user sortable" (click)="sort('userId')">USER <span class="sort-icon">{{ sortIcon('userId') }}</span></th>
+            <th class="col-field sortable" (click)="sort('field')">FIELD <span class="sort-icon">{{ sortIcon('field') }}</span></th>
+            <th class="col-value">OLD VALUE</th>
+            <th class="col-value">NEW VALUE</th>
           </tr>
         </thead>
         <tbody>
           @for (log of logs; track log.id) {
-
-            @if (isNewFormat(log)) {
-              <tr>
-                <td class="col-id">{{ log.id }}</td>
-                <td class="col-time">{{ log.createdAt | date:'MMM d, yy HH:mm' }}</td>
-                <td class="col-entity">#{{ log.entityId }}</td>
-                <td class="col-action">
-                  <span class="action-badge" [ngStyle]="actionStyle(log.action)">
-                    {{ log.action.replace('_', ' ').toUpperCase() }}
-                  </span>
-                </td>
-                <td class="col-user">#{{ log.userId || '?' }}</td>
-                <td class="col-field"><span class="field-pill">{{ log.field }}</span></td>
-                <td class="col-value col-value--old">{{ truncate(log.oldValue) }}</td>
-                <td class="col-value col-value--new">{{ truncate(log.newValue) }}</td>
-              </tr>
-
-            } @else if (log.action === 'update' && getFieldDiff(log).length > 0) {
-              @for (diff of getFieldDiff(log); track diff.field; let first = $first) {
-                <tr [class.row-group-mid]="!first">
-                  @if (first) {
-                    <td class="col-id" [attr.rowspan]="getFieldDiff(log).length">{{ log.id }}</td>
-                    <td class="col-time" [attr.rowspan]="getFieldDiff(log).length">{{ log.createdAt | date:'MMM d, yy HH:mm' }}</td>
-                    <td class="col-entity" [attr.rowspan]="getFieldDiff(log).length">#{{ log.entityId }}</td>
-                    <td class="col-action" [attr.rowspan]="getFieldDiff(log).length">
-                      <span class="action-badge" [ngStyle]="actionStyle(log.action)">UPDATE</span>
-                    </td>
-                    <td class="col-user" [attr.rowspan]="getFieldDiff(log).length">#{{ log.userId || '?' }}</td>
-                  }
-                  <td class="col-field"><span class="field-pill">{{ diff.field }}</span></td>
-                  <td class="col-value col-value--old">{{ diff.old }}</td>
-                  <td class="col-value col-value--new">{{ diff.new }}</td>
-                </tr>
-              }
-
-            } @else {
-              <tr>
-                <td class="col-id">{{ log.id }}</td>
-                <td class="col-time">{{ log.createdAt | date:'MMM d, yy HH:mm' }}</td>
-                <td class="col-entity">#{{ log.entityId }}</td>
-                <td class="col-action">
-                  <span class="action-badge" [ngStyle]="actionStyle(log.action)">
-                    {{ log.action.replace('_', ' ').toUpperCase() }}
-                  </span>
-                </td>
-                <td class="col-user">#{{ log.userId || '?' }}</td>
-                <td class="col-field">—</td>
-                <td class="col-value">{{ formatSnapshot(log.oldValue) }}</td>
-                <td class="col-value col-value--new">{{ formatSnapshot(log.newValue) }}</td>
-              </tr>
-            }
-
+            <tr>
+              <td class="col-id">{{ log.id }}</td>
+              <td class="col-time">{{ log.createdAt | date:'MMM d, yy HH:mm' }}</td>
+              <td class="col-entity">#{{ log.entityId }}</td>
+              <td class="col-action">
+                <span class="action-badge" [ngStyle]="actionStyle(log.action)">
+                  {{ log.action.toUpperCase() }}
+                </span>
+              </td>
+              <td class="col-user">#{{ log.userId || '?' }}</td>
+              <td class="col-field">
+                @if (log.field) {
+                  <span class="field-pill">{{ log.field }}</span>
+                } @else {
+                  <span class="col-empty">—</span>
+                }
+              </td>
+              <td class="col-value col-value--old">{{ displayValue(log.oldValue) }}</td>
+              <td class="col-value col-value--new">{{ displayValue(log.newValue) }}</td>
+            </tr>
           }
         </tbody>
       </table>
@@ -114,15 +68,10 @@
       <button class="page-btn" (click)="prevPage()" [disabled]="page <= 1">← Prev</button>
       <div class="page-numbers">
         @for (p of [].constructor(totalPages); track $index) {
-          <button
-            class="page-num"
-            [class.active]="page === $index + 1"
-            (click)="page = $index + 1; load()"
-          >{{ $index + 1 }}</button>
+          <button class="page-num" [class.active]="page === $index + 1" (click)="page = $index + 1; load()">{{ $index + 1 }}</button>
         }
       </div>
       <button class="page-btn" (click)="nextPage()" [disabled]="page >= totalPages">Next →</button>
-
       <div class="page-size-wrap">
         <span class="page-info">Rows per page:</span>
         <select class="page-size-select" [ngModel]="pageSize" (ngModelChange)="changePageSize($event)">

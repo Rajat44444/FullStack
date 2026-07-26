@@ -24,7 +24,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         const role = auth.role();
         auth.logout();
         if (role === 'admin') void router.navigateByUrl('/admin/login');
-        else if (role === 'manager') void router.navigateByUrl('/manager/login');
+        else if (role === 'manager') void router.navigateByUrl('/login');
         else void router.navigateByUrl('/login');
       }
       return throwError(() => err);

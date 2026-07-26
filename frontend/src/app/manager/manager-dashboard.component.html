@@ -126,10 +126,6 @@
             <label class="detail-label">Assigned To</label>
             <p class="detail-value">{{ detailTask.assignedToName || detailTask.assignedTo || '—' }}</p>
           </div>
-          <div class="detail-section">
-            <label class="detail-label">Manager</label>
-            <p class="detail-value">{{ detailTask.managerName || '—' }}</p>
-          </div>
         </div>
         <div class="modal-actions">
           <button class="btn-cancel" (click)="showDetailModal = false">Close</button>

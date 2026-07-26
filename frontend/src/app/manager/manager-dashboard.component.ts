@@ -93,11 +93,6 @@ export class ManagerDashboardComponent implements OnInit {
       cellStyle: { borderRight: '1px solid #e2e8f0' },
     },
     {
-      headerName: 'Manager', field: 'managerName', width: 150, sortable: false,
-      valueFormatter: (p: any) => p.value || '—',
-      cellStyle: { color: '#64748b', fontSize: '0.875rem', borderRight: '1px solid #e2e8f0' },
-    },
-    {
       headerName: 'Actions', sortable: false, width: 175, suppressSizeToFit: true,
       cellRenderer: (p: any) => {
         const id = p.data?.id;
@@ -135,7 +130,7 @@ export class ManagerDashboardComponent implements OnInit {
   ngOnInit(): void {
     this.managerService.dashboard().subscribe({
       next: ({ user }) => { this.name = user.name; this.loadTasks(); },
-      error: () => { this.auth.logout(); void this.router.navigateByUrl('/manager/login'); },
+      error: () => { this.auth.logout(); void this.router.navigateByUrl('/login'); },
     });
   }
 
@@ -144,7 +139,7 @@ export class ManagerDashboardComponent implements OnInit {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
-  logout(): void { this.auth.logout(); void this.router.navigateByUrl('/manager/login'); }
+  logout(): void { this.auth.logout(); void this.router.navigateByUrl('/login'); }
 
   loadTasks(): void {
     const params: any = {

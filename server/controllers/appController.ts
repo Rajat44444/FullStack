@@ -100,7 +100,7 @@ class AppController {
         }
 
         if (result.user.status !== 'active') {
-          return res.status(403).json({ error: result.user.status === 'pending' ? 'Your account is pending admin approval' : 'Your account is inactive or rejected' });
+          return res.status(403).json({ error: result.user.status === 'pending' ? 'Your account is pending admin approval' : 'Your account is inactive. Please contact Admin' });
         }
         return res.json({ message: 'Login successful', user: result.user, token: signToken(result.user) });
       } catch {
@@ -123,7 +123,7 @@ class AppController {
           return res.status(403).json({ error: 'This account does not have manager access' });
         }
         if (result.user.status !== 'active') {
-          return res.status(403).json({ error: result.user.status === 'pending' ? 'Your account is pending admin approval' : 'Your account is inactive or rejected' });
+          return res.status(403).json({ error: result.user.status === 'pending' ? 'Your account is pending admin approval' : 'Your account is inactive. Please contact Admin' });
         }
         return res.json({ message: 'Manager login successful', user: result.user, token: signToken(result.user) });
       } catch {
@@ -146,7 +146,7 @@ class AppController {
           return res.status(403).json({ error: 'This account does not have admin access' });
         }
         if (result.user.status !== 'active') {
-          return res.status(403).json({ error: result.user.status === 'pending' ? 'Your account is pending admin approval' : 'Your account is inactive or rejected' });
+          return res.status(403).json({ error: result.user.status === 'pending' ? 'Your account is pending admin approval' : 'Your account is inactive. Please contact Admin' });
         }
         return res.json({ message: 'Admin login successful', user: result.user, token: signToken(result.user) });
       } catch {
@@ -218,6 +218,25 @@ class AppController {
             // audit failure should not block the response
           }
           return resolve(res.json({ message: 'User updated' }));
+        });
+      });
+    }
+
+    if (adminUserMatch && req.method === 'DELETE') {
+      if (!req.user || req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+      const db = await this.database;
+      const targetId = Number(adminUserMatch[1]);
+      if (targetId === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account' });
+      const userToDelete = await findUserById({ id: targetId, db });
+      if (!userToDelete) return res.status(404).json({ error: 'User not found' });
+      return await new Promise<Response>((resolve) => {
+        db.run('DELETE FROM users WHERE id = ?', [targetId], async function (this: { changes: number }, error: Error | null) {
+          if (error) return resolve(res.status(500).json({ error: 'Unable to delete user' }));
+          if (!this.changes) return resolve(res.status(404).json({ error: 'User not found' }));
+          try {
+            await createAuditLog({ entityType: 'user', entityId: targetId, action: 'delete', userId: req.user?.id, oldValue: JSON.stringify(userToDelete), newValue: null, db });
+          } catch (_) {}
+          return resolve(res.json({ message: 'User deleted' }));
         });
       });
     }
@@ -354,44 +373,39 @@ class AppController {
       if (cols.includes('createdBy')) createdCols.push('createdBy');
       if (cols.includes('created_by')) createdCols.push('created_by');
       if (assignedTo !== undefined && assignedCols.length) {
-        // build clause like: (assignedTo = ? OR assigned_to = ?)
         where.push('(' + assignedCols.map((c) => `${c} = ?`).join(' OR ') + ')');
         for (let i = 0; i < assignedCols.length; i++) params.push(assignedTo);
       }
       if (createdBy !== undefined && createdCols.length) {
-        // build clause like: (createdBy = ? OR created_by = ?)
         where.push('(' + createdCols.map((c) => `${c} = ?`).join(' OR ') + ')');
         for (let i = 0; i < createdCols.length; i++) params.push(createdBy);
       }
-      if (search) { where.push('(title LIKE ? OR description LIKE ? OR title LIKE ? OR description LIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`); }
+      if (search) { where.push('(title LIKE ? OR description LIKE ?)'); params.push(`%${search}%`, `%${search}%`); }
       if (status) { where.push('status = ?'); params.push(status); }
       if (priority) { where.push('priority = ?'); params.push(priority); }
       const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
       const sortMap: Record<string, string> = { dueDate: 'due_date', createdAt: 'created_at' };
-      const safeSort = ['id', 'title', 'priority', 'status', 'due_date', 'created_at', 'dueDate', 'createdAt'].includes(sortBy)
-        ? (sortMap[sortBy] || sortBy) : 'id';
+      const safeSort = ['id', 'title', 'priority', 'status', 'due_date', 'created_at', 'dueDate', 'createdAt'].includes(sortBy) ? (sortMap[sortBy] || sortBy) : 'id';
       const safeDir = String(sortDir).toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+      const countSql = `SELECT COUNT(1) as total FROM tasks ${whereSql}`;
       if (fetchAll) {
-        // return all matching rows (useful for export or non-paginated screens)
         const rows: any[] = await new Promise((resolve, reject) => {
-          const sql = `SELECT * FROM tasks ${whereSql} ORDER BY ${safeSort} ${safeDir}`;
-          db.all(sql, params, (err: Error | null, rows: any[]) => { if (err) return reject(err); resolve(rows || []); });
+          db.all(`SELECT * FROM tasks ${whereSql} ORDER BY ${safeSort} ${safeDir}`, params, (err: Error | null, rows: any[]) => { if (err) return reject(err); resolve(rows || []); });
         });
         const tasks = (rows || []).map((r: any) => this.normalizeTask(r));
-        try { await this.enrichWithManagerNames(tasks, db); } catch (_) {}
+        await this.enrichWithManagerNames(tasks, db);
         return res.json({ tasks, total: tasks.length, page: 1, pageSize: tasks.length });
       }
 
       const offset = (Math.max(1, Number(page)) - 1) * Number(pageSize);
       const total: number = await new Promise((resolve, reject) => {
-        db.get(`SELECT COUNT(1) as total FROM tasks ${whereSql}`, params, (err: Error | null, row: any) => { if (err) return reject(err); resolve(row?.total || 0); });
+        db.get(countSql, params, (err: Error | null, row: any) => { if (err) return reject(err); resolve(row?.total || 0); });
       });
       const rows: any[] = await new Promise((resolve, reject) => {
-        const sql = `SELECT * FROM tasks ${whereSql} ORDER BY ${safeSort} ${safeDir} LIMIT ? OFFSET ?`;
-        db.all(sql, [...params, Number(pageSize), offset], (err: Error | null, rows: any[]) => { if (err) return reject(err); resolve(rows || []); });
+        db.all(`SELECT * FROM tasks ${whereSql} ORDER BY ${safeSort} ${safeDir} LIMIT ? OFFSET ?`, [...params, Number(pageSize), offset], (err: Error | null, rows: any[]) => { if (err) return reject(err); resolve(rows || []); });
       });
       const tasks = (rows || []).map((r: any) => this.normalizeTask(r));
-      try { await this.enrichWithManagerNames(tasks, db); } catch (_) {}
+      await this.enrichWithManagerNames(tasks, db);
       return res.json({ tasks, total: total || 0, page, pageSize });
     }
 
@@ -689,19 +703,20 @@ class AppController {
   }
 
   private async enrichWithManagerNames(tasks: any[], db: any): Promise<void> {
-    const assignedIds = [...new Set(tasks.filter(t => t?.assignedTo != null).map(t => t!.assignedTo as number))];
-    if (!assignedIds.length) return;
-    const placeholders = assignedIds.map(() => '?').join(',');
-    const mgrs: any[] = await new Promise((resolve) => {
+    // Manager = the user who created the task (only managers/admins create tasks)
+    const creatorIds = [...new Set(tasks.filter(t => t?.createdBy != null).map(t => t!.createdBy as number))];
+    if (!creatorIds.length) return;
+    const placeholders = creatorIds.map(() => '?').join(',');
+    const creators: any[] = await new Promise((resolve) => {
       db.all(
-        `SELECT ep.user_id, u.name as manager_name FROM employee_profiles ep JOIN users u ON u.id = ep.manager_id WHERE ep.user_id IN (${placeholders})`,
-        assignedIds,
+        `SELECT id, name FROM users WHERE id IN (${placeholders})`,
+        creatorIds,
         (err: Error | null, rows: any[]) => resolve(err ? [] : (rows || []))
       );
     });
-    const mgMap: Record<number, string> = {};
-    mgrs.forEach(r => { mgMap[r.user_id] = r.manager_name; });
-    tasks.forEach(t => { if (t) t.managerName = mgMap[t.assignedTo] ?? null; });
+    const creatorMap: Record<number, string> = {};
+    creators.forEach(r => { creatorMap[r.id] = r.name; });
+    tasks.forEach(t => { if (t) t.managerName = creatorMap[t.createdBy] ?? null; });
   }
 
   private canAccessEmployee(user: AuthenticatedUser, employee: any): boolean {

@@ -3,7 +3,11 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import path from 'path';
 import { authenticateToken } from './middleware/auth';
-import AppController from './controllers/appController';
+import authRoutes from './routes/auth.routes';
+import usersRoutes from './routes/users.routes';
+import employeesRoutes from './routes/employees.routes';
+import tasksRoutes from './routes/tasks.routes';
+import auditRoutes from './routes/audit.routes';
 
 const app = express();
 const port = process.env.PORT || 3001;
@@ -15,7 +19,6 @@ const allowedOrigins = [
   'http://localhost:3001',
   'http://127.0.0.1:3001',
 ];
-const appController = new AppController();
 const frontendPath = path.join(__dirname, '..', 'frontend', 'dist', 'frontend', 'browser');
 
 app.use(cors({
@@ -27,7 +30,7 @@ app.use(cors({
     callback(new Error('Not allowed by CORS'));
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   exposedHeaders: ['Content-Type', 'Authorization'],
 }));
@@ -39,10 +42,12 @@ app.get('/health', (_req: Request, res: Response) => {
 });
 
 app.use(authenticateToken as unknown as (req: Request, res: Response, next: NextFunction) => void);
-app.all('/api', (req: Request, res: Response) => appController.handle(req, res));
-app.all('/api/:resource', (req: Request, res: Response) => appController.handle(req, res));
-app.all('/api/:resource/:id', (req: Request, res: Response) => appController.handle(req, res));
-app.all('/api/:resource/:subresource/:id', (req: Request, res: Response) => appController.handle(req, res));
+
+app.use('/api', authRoutes);
+app.use('/api', usersRoutes);
+app.use('/api', employeesRoutes);
+app.use('/api', tasksRoutes);
+app.use('/api', auditRoutes);
 
 app.get('*', (req: Request, res: Response) => {
   if (req.path.startsWith('/api')) {

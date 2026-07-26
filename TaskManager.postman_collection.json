@@ -1,24 +1,26 @@
 {
   "info": {
     "name": "Task Management System API",
-    "_postman_id": "task-manager-api-v1",
-    "description": "Full-stack Task Management Application API — Node.js + Express + SQLite. Base URL: http://localhost:3000",
+    "_postman_id": "task-manager-api-v2",
+    "description": "Full-stack Task Management Application API — Node.js + Express + SQLite.\n\nBase URL: http://localhost:3001\n\nRoute structure (after refactor):\n  auth.routes.ts    → /api/register, /api/login, /api/manager/login, /api/admin/login, /api/me, /api/manager/dashboard\n  users.routes.ts   → /api/admin/users, /api/admin/dashboard\n  tasks.routes.ts   → /api/tasks, /api/tasks/:id, /api/tasks/:id/status, /api/tasks/:id/comments, /api/tasks/:id/audit\n  employees.routes.ts → /api/employees, /api/employees/:id, /api/employees/managers, /api/employees/users\n  audit.routes.ts   → /api/admin/audit\n\nAudit log format (all operations): each changed field stored as a separate row with { field, oldValue, newValue }.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:3000", "type": "string" },
-    { "key": "userToken", "value": "", "type": "string" },
+    { "key": "baseUrl",      "value": "http://localhost:3001", "type": "string" },
+    { "key": "userToken",    "value": "", "type": "string" },
     { "key": "managerToken", "value": "", "type": "string" },
-    { "key": "adminToken", "value": "", "type": "string" },
-    { "key": "taskId", "value": "1", "type": "string" },
-    { "key": "userId", "value": "1", "type": "string" }
+    { "key": "adminToken",   "value": "", "type": "string" },
+    { "key": "taskId",       "value": "1",  "type": "string" },
+    { "key": "userId",       "value": "1",  "type": "string" },
+    { "key": "employeeId",   "value": "1",  "type": "string" }
   ],
   "item": [
     {
       "name": "Auth",
+      "description": "auth.routes.ts — registration, login for all three roles, current-user lookup.",
       "item": [
         {
-          "name": "Register User",
+          "name": "Register (first-time / user role)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -27,7 +29,7 @@
               "mode": "raw",
               "raw": "{\n  \"name\": \"Jane Doe\",\n  \"email\": \"jane@example.com\",\n  \"password\": \"Password@123\",\n  \"role\": \"user\"\n}"
             },
-            "description": "Register a new user. Role can be 'user' or 'manager'."
+            "description": "Register a new account. Role can be 'user', 'manager', or 'admin'.\n\n• 'admin' role: only allowed when no admin exists yet (bootstrap). If an admin already exists returns 400.\n• Returns a JWT token on success so the client can auto-login (201).\n• Duplicate email → 409."
           },
           "event": [
             {
@@ -53,7 +55,7 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"user@local\",\n  \"password\": \"User@123\"\n}"
             },
-            "description": "Login as a regular user. Returns JWT token."
+            "description": "Login for 'user' role only. Returns JWT token.\nManager or admin credentials on this route → 403."
           },
           "event": [
             {
@@ -79,7 +81,7 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"manager@local\",\n  \"password\": \"Manager@123\"\n}"
             },
-            "description": "Login as a manager. Returns JWT token."
+            "description": "Login for 'manager' role only. Returns JWT token.\nNon-manager credentials → 403."
           },
           "event": [
             {
@@ -103,9 +105,9 @@
             "url": { "raw": "{{baseUrl}}/api/admin/login", "host": ["{{baseUrl}}"], "path": ["api", "admin", "login"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"Admin@123\"\n}"
+              "raw": "{\n  \"email\": \"rajat@example.com\",\n  \"password\": \"Rajat@123\"\n}"
             },
-            "description": "Login as admin. Returns JWT token."
+            "description": "Login for 'admin' role only. Returns JWT token.\nNon-admin credentials → 403."
           },
           "event": [
             {
@@ -127,13 +129,23 @@
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
             "url": { "raw": "{{baseUrl}}/api/me", "host": ["{{baseUrl}}"], "path": ["api", "me"] },
-            "description": "Returns the authenticated user's profile. Requires any valid JWT."
+            "description": "Returns the authenticated user's profile decoded from the JWT. Requires any valid token."
+          }
+        },
+        {
+          "name": "Manager Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{managerToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/manager/dashboard", "host": ["{{baseUrl}}"], "path": ["api", "manager", "dashboard"] },
+            "description": "Returns the authenticated manager's profile info. Manager role required."
           }
         }
       ]
     },
     {
       "name": "Tasks",
+      "description": "tasks.routes.ts — full CRUD, status patch, comments, per-task audit trail.\n\nRBAC:\n• user    → sees only tasks assigned to them\n• manager → sees only tasks they created\n• admin   → sees all tasks",
       "item": [
         {
           "name": "List Tasks (User — own assigned)",
@@ -145,16 +157,17 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "tasks"],
               "query": [
-                { "key": "page", "value": "1" },
+                { "key": "page",     "value": "1" },
                 { "key": "pageSize", "value": "10" },
-                { "key": "search", "value": "", "disabled": true },
-                { "key": "status", "value": "open", "disabled": true },
+                { "key": "search",   "value": "", "disabled": true },
+                { "key": "status",   "value": "open", "disabled": true },
                 { "key": "priority", "value": "high", "disabled": true },
-                { "key": "sortBy", "value": "createdAt", "disabled": true },
-                { "key": "sortDir", "value": "DESC", "disabled": true }
+                { "key": "sortBy",   "value": "createdAt", "disabled": true },
+                { "key": "sortDir",  "value": "DESC", "disabled": true },
+                { "key": "all",      "value": "true", "disabled": true }
               ]
             },
-            "description": "Returns tasks assigned to the authenticated user. Supports search, status/priority filter, pagination."
+            "description": "Returns paginated tasks assigned to the authenticated user.\n\nQuery params:\n• page / pageSize — pagination (default 1 / 10)\n• search — title or description full-text search\n• status — filter: open | in-progress | completed\n• priority — filter: low | medium | high\n• sortBy — id | title | priority | status | dueDate | createdAt\n• sortDir — ASC | DESC\n• all=true — skip pagination, return everything"
           }
         },
         {
@@ -167,11 +180,11 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "tasks"],
               "query": [
-                { "key": "page", "value": "1" },
+                { "key": "page",     "value": "1" },
                 { "key": "pageSize", "value": "10" }
               ]
             },
-            "description": "Returns tasks created by this manager."
+            "description": "Returns paginated tasks created by this manager. Response includes managerName field."
           }
         },
         {
@@ -184,11 +197,22 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "tasks"],
               "query": [
-                { "key": "page", "value": "1" },
-                { "key": "pageSize", "value": "10" }
+                { "key": "page",     "value": "1" },
+                { "key": "pageSize", "value": "10" },
+                { "key": "sortBy",   "value": "id",   "disabled": true },
+                { "key": "sortDir",  "value": "DESC", "disabled": true }
               ]
             },
-            "description": "Admin sees all tasks across all users."
+            "description": "Admin sees all tasks across all users. managerName is enriched from the users table."
+          }
+        },
+        {
+          "name": "Get Single Task",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}"] },
+            "description": "Returns a single task by ID."
           }
         },
         {
@@ -196,15 +220,15 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Content-Type",  "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{managerToken}}" }
             ],
             "url": { "raw": "{{baseUrl}}/api/tasks", "host": ["{{baseUrl}}"], "path": ["api", "tasks"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Build login page\",\n  \"description\": \"Implement the login form with validation\",\n  \"priority\": \"high\",\n  \"dueDate\": \"2026-08-30\",\n  \"assignedTo\": 1\n}"
+              "raw": "{\n  \"title\": \"Build login page\",\n  \"description\": \"Implement the login form with validation\",\n  \"priority\": \"high\",\n  \"dueDate\": \"2026-08-30\",\n  \"assignedTo\": 10\n}"
             },
-            "description": "Create a new task. Manager role required. assignedTo must be a valid user ID."
+            "description": "Create a new task. Manager role required.\n\n• assignedTo must be a valid user ID (role = 'user')\n• Initial status is always 'open'\n• Creates one audit_logs row per field (title, description, status, priority, dueDate, assignedTo, assignedToName)"
           },
           "event": [
             {
@@ -221,19 +245,19 @@
           ]
         },
         {
-          "name": "Edit Task (Manager/Admin)",
+          "name": "Update Task (Manager/Admin)",
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Content-Type",  "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{managerToken}}" }
             ],
             "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}"] },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Build login page (updated)\",\n  \"description\": \"Updated description\",\n  \"priority\": \"medium\",\n  \"dueDate\": \"2026-09-15\",\n  \"assignedTo\": 1\n}"
+              "raw": "{\n  \"title\": \"Build login page (updated)\",\n  \"description\": \"Updated description with more detail\",\n  \"priority\": \"medium\",\n  \"dueDate\": \"2026-09-15\",\n  \"assignedTo\": 10\n}"
             },
-            "description": "Update task details. Manager can update their own tasks; admin can update any task."
+            "description": "Update task fields. Manager can only update their own tasks; admin can update any.\n\nAudit: one row per changed field (title, description, priority, dueDate, assignedTo, assignedToName)."
           }
         },
         {
@@ -241,7 +265,7 @@
           "request": {
             "method": "PATCH",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Content-Type",  "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{userToken}}" }
             ],
             "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}/status", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}", "status"] },
@@ -249,7 +273,7 @@
               "mode": "raw",
               "raw": "{\n  \"status\": \"in-progress\"\n}"
             },
-            "description": "Update task status. Allowed values: open, in-progress, completed. Transitions: open→in-progress→completed. Admin can set any status freely."
+            "description": "Update only the task status. PATCH method.\n\nAllowed values: open | in-progress | completed\nNo transition restrictions — any status can move to any other.\n\nRBAC: user must be the assigned user; manager must own the task; admin unrestricted.\nAudit: one row with field='status', oldValue, newValue."
           }
         },
         {
@@ -258,15 +282,24 @@
             "method": "DELETE",
             "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
             "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}"] },
-            "description": "Permanently delete a task. Admin role required."
+            "description": "Permanently delete a task. Admin role required. Returns 204 No Content.\nAudit: one row per field stored with oldValue (title, description, status, priority, dueDate, assignedTo, assignedToName)."
           }
         },
         {
-          "name": "Add Comment to Task",
+          "name": "List Comments",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}", "comments"] },
+            "description": "Returns all comments for a task, newest first, with userName joined from users table."
+          }
+        },
+        {
+          "name": "Add Comment",
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Content-Type",  "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{userToken}}" }
             ],
             "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}", "comments"] },
@@ -274,66 +307,77 @@
               "mode": "raw",
               "raw": "{\n  \"comment\": \"Started working on this task.\"\n}"
             },
-            "description": "Add a comment to a task. User must be assigned to the task (or be manager/admin)."
+            "description": "Add a comment to a task.\nUser must be assigned to the task, or be the manager who created it, or be an admin."
           }
         },
         {
-          "name": "Get Task Audit Log",
+          "name": "Get Task Audit Trail",
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
             "url": { "raw": "{{baseUrl}}/api/tasks/{{taskId}}/audit", "host": ["{{baseUrl}}"], "path": ["api", "tasks", "{{taskId}}", "audit"] },
-            "description": "Returns the audit trail for a specific task (status changes, updates, comments)."
+            "description": "Returns all audit_logs rows for this specific task.\nEach row: { id, entityType, entityId, action, userId, field, oldValue, newValue, createdAt }\nActions: create | update | delete"
           }
         }
       ]
     },
     {
-      "name": "Manager",
+      "name": "Admin — Users",
+      "description": "users.routes.ts — admin-only user management: list, create, update role/status, delete.",
       "item": [
         {
-          "name": "Manager Dashboard",
+          "name": "Admin Dashboard",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{managerToken}}" }],
-            "url": { "raw": "{{baseUrl}}/api/manager/dashboard", "host": ["{{baseUrl}}"], "path": ["api", "manager", "dashboard"] },
-            "description": "Returns the authenticated manager's profile info."
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/admin/dashboard", "host": ["{{baseUrl}}"], "path": ["api", "admin", "dashboard"] },
+            "description": "Returns summary counts (usersCount, tasksCount) plus full users and tasks arrays. Admin role required."
           }
         },
-        {
-          "name": "Search Users (Assignee Lookup)",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{managerToken}}" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/employees/users?search=jane",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "employees", "users"],
-              "query": [{ "key": "search", "value": "jane" }]
-            },
-            "description": "Search for users by name or email. Used for task assignee autocomplete."
-          }
-        }
-      ]
-    },
-    {
-      "name": "Admin",
-      "item": [
         {
           "name": "List All Users",
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
             "url": { "raw": "{{baseUrl}}/api/admin/users", "host": ["{{baseUrl}}"], "path": ["api", "admin", "users"] },
-            "description": "Returns all users in the system. Admin role required."
+            "description": "Returns all users in the system (id, name, email, role, status). Admin role required."
           }
         },
         {
-          "name": "Update User (Role / Status)",
+          "name": "Create User (Admin only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",  "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/admin/users", "host": ["{{baseUrl}}"], "path": ["api", "admin", "users"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"New Employee\",\n  \"email\": \"newemployee@example.com\",\n  \"password\": \"Password@123\",\n  \"role\": \"user\"\n}"
+            },
+            "description": "Admin creates a new user directly (bypasses registration flow). Account is immediately active.\nRole: user | manager | admin\nPassword rules: min 8 chars, must contain uppercase, lowercase, number and special character.\nDuplicate email → 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.user && body.user.id) pm.collectionVariables.set('userId', String(body.user.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update User Role / Status",
           "request": {
             "method": "PUT",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Content-Type",  "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{adminToken}}" }
             ],
             "url": { "raw": "{{baseUrl}}/api/admin/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api", "admin", "users", "{{userId}}"] },
@@ -341,24 +385,168 @@
               "mode": "raw",
               "raw": "{\n  \"role\": \"manager\",\n  \"status\": \"active\"\n}"
             },
-            "description": "Update a user's role or account status. Admin role required."
+            "description": "Update a user's role and/or status. Admin role required.\nAdmin cannot change their own account via this endpoint (UI enforces this).\n\nAllowed status: active | inactive (UI shows only these two; backend also accepts pending | rejected for legacy compatibility)\nAllowed role: user | manager | admin\n\nAudit: one row per changed field (field='role' or field='status')."
           }
         },
         {
-          "name": "Get Audit Logs",
+          "name": "Delete User",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/admin/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api", "admin", "users", "{{userId}}"] },
+            "description": "Permanently delete a user. Admin role required. Admin cannot delete their own account → 400.\nAudit: one row per field (name, email, role, status) with oldValue set."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin — Audit Logs",
+      "description": "audit.routes.ts — system-wide audit log viewer with pagination and sorting.\n\nEvery audit record has: { id, entityType, entityId, action, userId, field, oldValue, newValue, createdAt }\nAll operations now store one row per changed field (no JSON blobs).",
+      "item": [
+        {
+          "name": "List Audit Logs (all tasks)",
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
             "url": {
-              "raw": "{{baseUrl}}/api/admin/audit?entityType=task",
+              "raw": "{{baseUrl}}/api/admin/audit?page=1&pageSize=25&sortBy=id&sortDir=DESC",
               "host": ["{{baseUrl}}"],
               "path": ["api", "admin", "audit"],
               "query": [
-                { "key": "entityType", "value": "task" },
-                { "key": "entityId", "value": "", "disabled": true }
+                { "key": "page",       "value": "1" },
+                { "key": "pageSize",   "value": "25" },
+                { "key": "sortBy",     "value": "id" },
+                { "key": "sortDir",    "value": "DESC" },
+                { "key": "entityId",   "value": "", "disabled": true }
               ]
             },
-            "description": "Returns system-wide audit logs. Filter by entityType (task, user, task_comment) and optional entityId."
+            "description": "Returns paginated audit log records. Admin role required.\n\nQuery params:\n• page / pageSize (max 100) — pagination\n• sortBy — id | createdAt | entityId | action | userId | field\n• sortDir — ASC | DESC\n• entityId — filter to a specific task/user ID\n\nResponse: { audit: AuditRow[], total, page, pageSize }"
+          }
+        },
+        {
+          "name": "List Audit Logs (filter by task ID)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/audit?entityId={{taskId}}&page=1&pageSize=25",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "audit"],
+              "query": [
+                { "key": "entityId",   "value": "{{taskId}}" },
+                { "key": "page",       "value": "1" },
+                { "key": "pageSize",   "value": "25" },
+                { "key": "sortBy",     "value": "id",   "disabled": true },
+                { "key": "sortDir",    "value": "DESC", "disabled": true }
+              ]
+            },
+            "description": "Returns audit rows for a specific task. Each row has a single field change."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Employees",
+      "description": "employees.routes.ts — employee profile CRUD plus user/manager search for autocomplete.",
+      "item": [
+        {
+          "name": "Search Users (Assignee Lookup)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{managerToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/users?search=demo",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "employees", "users"],
+              "query": [{ "key": "search", "value": "demo" }]
+            },
+            "description": "Search users by name or email. Used for task assignee autocomplete.\nMinimum 2 characters required. Returns users with role='user'."
+          }
+        },
+        {
+          "name": "Search Managers",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/employees/managers?search=man",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "employees", "managers"],
+              "query": [{ "key": "search", "value": "man" }]
+            },
+            "description": "Search for manager or admin accounts by name or email.\nMinimum 2 characters required."
+          }
+        },
+        {
+          "name": "List Employee Profiles",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/employees", "host": ["{{baseUrl}}"], "path": ["api", "employees"] },
+            "description": "Returns employee profiles. Scoped by role:\n• user → only their own profile\n• manager → profiles of their direct reports\n• admin → all profiles"
+          }
+        },
+        {
+          "name": "Create Employee Profile",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type",  "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/employees", "host": ["{{baseUrl}}"], "path": ["api", "employees"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 10,\n  \"employeeCode\": \"EMP-001\",\n  \"department\": \"Engineering\",\n  \"designation\": \"Software Engineer\",\n  \"managerId\": 9\n}"
+            },
+            "description": "Create an employee profile for a user. Manager/admin role required.\n• managerId defaults to the logged-in manager's ID when called by a manager."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.employee && body.employee.id) pm.collectionVariables.set('employeeId', String(body.employee.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Employee Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/employees/{{employeeId}}", "host": ["{{baseUrl}}"], "path": ["api", "employees", "{{employeeId}}"] },
+            "description": "Get a single employee profile by ID."
+          }
+        },
+        {
+          "name": "Update Employee Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type",  "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{managerToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/employees/{{employeeId}}", "host": ["{{baseUrl}}"], "path": ["api", "employees", "{{employeeId}}"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeCode\": \"EMP-001\",\n  \"department\": \"Product\",\n  \"designation\": \"Senior Engineer\",\n  \"employmentStatus\": \"active\"\n}"
+            },
+            "description": "Update an employee profile. Manager can update their own direct reports."
+          }
+        },
+        {
+          "name": "Delete (Deactivate) Employee Profile",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/employees/{{employeeId}}", "host": ["{{baseUrl}}"], "path": ["api", "employees", "{{employeeId}}"] },
+            "description": "Deactivates an employee profile (sets employmentStatus to inactive). Returns 204."
           }
         }
       ]

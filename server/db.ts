@@ -78,6 +78,11 @@ export function initDatabase(dbPath: string = defaultDbPathValue): Promise<any> 
           await run('CREATE INDEX IF NOT EXISTS idx_tasks_created_by ON tasks(created_by)');
           // Migrate legacy 'new' status to 'open'
           await run("UPDATE tasks SET status = 'open' WHERE status = 'new'", true);
+          // Drop redundant camelCase duplicate columns (added by old migration, always null)
+          await run('ALTER TABLE tasks DROP COLUMN dueDate', true);
+          await run('ALTER TABLE tasks DROP COLUMN assignedTo', true);
+          await run('ALTER TABLE tasks DROP COLUMN createdBy', true);
+          await run('ALTER TABLE tasks DROP COLUMN createdAt', true);
 
           await run(`
             CREATE TABLE IF NOT EXISTS audit_logs (

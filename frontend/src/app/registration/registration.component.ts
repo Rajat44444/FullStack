@@ -29,14 +29,16 @@ export class RegistrationComponent {
     const { confirmPassword: _confirmPassword, ...payload } = this.form.getRawValue();
     this.serverField = '';
     this.serverFieldMessage = '';
+    this.message = '';
     this.isLoading = true;
-    this.registrationService.register(payload).pipe(timeout(3000)).subscribe({
+    this.registrationService.register(payload).pipe(timeout(15000)).subscribe({
       next: (res) => {
         this.isLoading = false;
         this.isError = false;
+        this.message = 'Account created successfully! Redirecting to login…';
         const role = res?.user?.role;
         const loginTarget = role === 'admin' ? '/admin/login' : role === 'manager' ? '/manager/login' : '/login';
-        void this.router.navigateByUrl(loginTarget);
+        setTimeout(() => void this.router.navigateByUrl(loginTarget), 1500);
       },
       error: (error) => {
         this.isLoading = false;

@@ -36,7 +36,7 @@ export class ManagerDashboardComponent implements OnInit {
   readonly defaultColDef: ColDef = { resizable: true };
 
   readonly colDefs: ColDef[] = [
-    { headerName: '#', field: 'id', width: 60, sortable: false, cellStyle: { borderRight: '1px solid #e2e8f0' } },
+    { headerName: 'Task ID', field: 'id', width: 80, sortable: false, cellStyle: { borderRight: '1px solid #e2e8f0' } },
     {
       headerName: 'Title', field: 'title', width: 180, sortable: true,
       cellStyle: { borderRight: '1px solid #e2e8f0' },

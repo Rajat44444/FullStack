@@ -34,15 +34,9 @@ export class RegistrationComponent {
       next: (res) => {
         this.isLoading = false;
         this.isError = false;
-        // if token provided, save and navigate directly
-        if (res?.token) {
-          this.auth.saveToken(res.token);
-          const target = (res.user?.role === 'manager') ? '/manager/dashboard' : '/dashboard';
-          void this.router.navigateByUrl(target);
-          return;
-        }
-        this.message = 'Registration successful. Please log in.';
-        this.form.reset();
+        const role = res?.user?.role;
+        const loginTarget = role === 'admin' ? '/admin/login' : role === 'manager' ? '/manager/login' : '/login';
+        void this.router.navigateByUrl(loginTarget);
       },
       error: (error) => {
         this.isLoading = false;

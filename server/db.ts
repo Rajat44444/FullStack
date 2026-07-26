@@ -86,12 +86,15 @@ export function initDatabase(dbPath: string = defaultDbPathValue): Promise<any> 
               entityId INTEGER,
               action TEXT NOT NULL,
               userId INTEGER,
+              field TEXT,
               oldValue TEXT,
               newValue TEXT,
               createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
           `);
           await run('CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entityType, entityId)');
+          // Idempotent migration: add field column to older schemas
+          await run("ALTER TABLE audit_logs ADD COLUMN field TEXT", true);
 
           await run(`
             CREATE TABLE IF NOT EXISTS task_comments (
@@ -283,11 +286,11 @@ export function findTaskById({ id, db }: any): Promise<any | null> {
   });
 }
 
-export function createAuditLog({ entityType, entityId, action, userId, oldValue, newValue, db }: any): Promise<any> {
+export function createAuditLog({ entityType, entityId, action, userId, field, oldValue, newValue, db }: any): Promise<any> {
   return new Promise((resolve, reject) => {
     db.run(
-      'INSERT INTO audit_logs (entityType, entityId, action, userId, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?)',
-      [entityType, entityId ?? null, action, userId ?? null, oldValue ?? null, newValue ?? null],
+      'INSERT INTO audit_logs (entityType, entityId, action, userId, field, oldValue, newValue) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [entityType, entityId ?? null, action, userId ?? null, field ?? null, oldValue ?? null, newValue ?? null],
       function (this: any, err: Error | null) {
         if (err) return reject(err);
         resolve({ id: this.lastID });
@@ -296,21 +299,29 @@ export function createAuditLog({ entityType, entityId, action, userId, oldValue,
   });
 }
 
-export function listAuditLogs({ db, entityType, entityId }: any): Promise<any[]> {
+export function listAuditLogs({ db, entityType, entityId, page = 1, pageSize = 25, sortBy = 'id', sortDir = 'DESC' }: any): Promise<{ rows: any[]; total: number }> {
+  const allowedCols = new Set(['id', 'createdAt', 'entityId', 'action', 'userId', 'field']);
+  const col = allowedCols.has(sortBy) ? sortBy : 'id';
+  const dir = sortDir === 'ASC' ? 'ASC' : 'DESC';
   return new Promise((resolve, reject) => {
     const filters: string[] = [];
     const params: any[] = [];
     if (entityType) { filters.push('entityType = ?'); params.push(entityType); }
     if (entityId !== undefined && entityId !== null) { filters.push('entityId = ?'); params.push(entityId); }
     const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
-    db.all(
-      `SELECT * FROM audit_logs ${where} ORDER BY id DESC LIMIT 500`,
-      params,
-      (err: Error | null, rows: any[]) => {
-        if (err) return reject(err);
-        resolve(rows || []);
-      }
-    );
+    db.get(`SELECT COUNT(1) as total FROM audit_logs ${where}`, params, (err: Error | null, row: any) => {
+      if (err) return reject(err);
+      const total = row?.total || 0;
+      const offset = (Math.max(1, Number(page)) - 1) * Number(pageSize);
+      db.all(
+        `SELECT * FROM audit_logs ${where} ORDER BY ${col} ${dir} LIMIT ? OFFSET ?`,
+        [...params, Number(pageSize), offset],
+        (err2: Error | null, rows: any[]) => {
+          if (err2) return reject(err2);
+          resolve({ rows: rows || [], total });
+        }
+      );
+    });
   });
 }
 

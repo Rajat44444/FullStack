@@ -15,6 +15,11 @@ export class AdminUsersComponent implements OnInit {
   users: any[] = [];
   isLoading = false;
 
+  showCreateModal = false;
+  isSaving = false;
+  createModel = { name: '', email: '', password: '', role: 'user' };
+  createError = '';
+
   constructor(private readonly http: HttpClient, private readonly toast: ToastService) {}
 
   ngOnInit(): void { this.load(); }
@@ -31,6 +36,35 @@ export class AdminUsersComponent implements OnInit {
     this.http.put(`/api/admin/users/${u.id}`, { status: u.status, role: u.role }).subscribe({
       next: () => { this.toast.success('User updated'); this.load(); },
       error: (err) => this.toast.error(err.error?.error || 'Unable to update user'),
+    });
+  }
+
+  openCreate(): void {
+    this.createModel = { name: '', email: '', password: '', role: 'user' };
+    this.createError = '';
+    this.showCreateModal = true;
+  }
+
+  cancelCreate(): void { this.showCreateModal = false; }
+
+  submitCreate(): void {
+    this.createError = '';
+    const { name, email, password, role } = this.createModel;
+    if (!name.trim()) { this.createError = 'Full name is required'; return; }
+    if (!email.trim()) { this.createError = 'Email is required'; return; }
+    if (!password || password.length < 8) { this.createError = 'Password must be at least 8 characters'; return; }
+    this.isSaving = true;
+    this.http.post<{ user: any }>('/api/admin/users', { name: name.trim(), email: email.trim(), password, role }).subscribe({
+      next: () => {
+        this.isSaving = false;
+        this.showCreateModal = false;
+        this.toast.success(`${role.charAt(0).toUpperCase() + role.slice(1)} account created`);
+        this.load();
+      },
+      error: (err) => {
+        this.isSaving = false;
+        this.createError = err.error?.error || 'Unable to create user';
+      },
     });
   }
 }

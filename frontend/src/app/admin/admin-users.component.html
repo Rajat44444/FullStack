@@ -1,11 +1,13 @@
 <div class="admin-wrap">
   <div class="admin-header">
-    <h2>User Management</h2>
-    <p class="muted">Manage user roles and account statuses</p>
+    <div>
+      <h2>User Management</h2>
+      <p class="muted">Manage user roles and account statuses</p>
+    </div>
+    <button class="btn-create" (click)="openCreate()">+ Create User</button>
   </div>
 
   <div *ngIf="isLoading" class="loading">Loading users…</div>
-
   <div *ngIf="!isLoading && users.length === 0" class="empty">No users found.</div>
 
   <div *ngIf="!isLoading && users.length > 0" class="table-wrap">
@@ -48,3 +50,46 @@
     </table>
   </div>
 </div>
+
+<!-- Create User Modal -->
+@if (showCreateModal) {
+  <div class="modal-overlay" (click)="cancelCreate()">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Create New User</h3>
+        <button class="modal-close" (click)="cancelCreate()">✕</button>
+      </div>
+      <div class="modal-form">
+        <div class="field">
+          <label>Full Name <span class="req">*</span></label>
+          <input [(ngModel)]="createModel.name" placeholder="Jane Smith" />
+        </div>
+        <div class="field">
+          <label>Email Address <span class="req">*</span></label>
+          <input type="email" [(ngModel)]="createModel.email" placeholder="jane@example.com" />
+        </div>
+        <div class="field">
+          <label>Password <span class="req">*</span></label>
+          <input type="password" [(ngModel)]="createModel.password" placeholder="Min 8 chars, upper+lower+number+special" />
+        </div>
+        <div class="field">
+          <label>Role</label>
+          <select [(ngModel)]="createModel.role">
+            <option value="user">User</option>
+            <option value="manager">Manager</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        @if (createError) {
+          <p class="field-error">{{ createError }}</p>
+        }
+        <div class="modal-actions">
+          <button class="btn-cancel" (click)="cancelCreate()">Cancel</button>
+          <button class="btn-save" (click)="submitCreate()" [disabled]="isSaving">
+            {{ isSaving ? 'Creating…' : 'Create Account' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

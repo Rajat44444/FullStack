@@ -9,7 +9,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const token = auth.token();
 
-  const authReq = token
+  // Don't send an existing (possibly expired) token to auth endpoints —
+  // the server middleware rejects any invalid token before the login handler runs.
+  const isAuthEndpoint = req.url.includes('/login') || req.url.includes('/register');
+  const authReq = (token && !isAuthEndpoint)
     ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
     : req;
 

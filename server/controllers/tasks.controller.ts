@@ -88,7 +88,7 @@ export const listTasks = async (req: AuthenticatedRequest, res: Response): Promi
 };
 
 export const createTask = async (req: AuthenticatedRequest, res: Response): Promise<Response> => {
-  if (!req.user || req.user.role !== 'manager') return res.status(403).json({ error: 'Manager access required' });
+  if (!req.user || (req.user.role !== 'manager' && req.user.role !== 'admin')) return res.status(403).json({ error: 'Manager or admin access required' });
   const { title, description, priority, dueDate, assignedTo } = req.body || {};
   if (!title || typeof title !== 'string' || title.trim().length < 3) return res.status(400).json({ error: 'Task title is required', field: 'title' });
   if (!['low', 'medium', 'high'].includes(priority || 'medium')) return res.status(400).json({ error: 'Priority must be low, medium, or high', field: 'priority' });

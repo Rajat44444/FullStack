@@ -25,6 +25,37 @@
   flex-shrink: 0;
 }
 
+.btn-create-task {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 18px;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  border: none;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.35);
+  transition: box-shadow 0.15s, transform 0.1s, background 0.15s;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-decoration: none;
+}
+.btn-create-task:hover {
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
+  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.5);
+  transform: translateY(-1px);
+}
+.btn-create-task:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 4px rgba(22, 163, 74, 0.3);
+}
+.btn-create-task svg { flex-shrink: 0; opacity: 0.9; }
+
 .btn-audit-log {
   display: flex;
   align-items: center;

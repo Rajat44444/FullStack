@@ -112,6 +112,8 @@ export class AdminTasksComponent implements OnInit {
   isSaving = false;
   showDetailModal = false;
   detailTask: any = null;
+  showCreateModal = false;
+  isCreating = false;
 
   private readonly fb = inject(FormBuilder);
   readonly editForm = this.fb.nonNullable.group({
@@ -121,6 +123,13 @@ export class AdminTasksComponent implements OnInit {
     dueDate: [''],
     assignedTo: [''],
     status: ['open'],
+  });
+  readonly createForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.minLength(3)]],
+    description: [''],
+    priority: ['medium'],
+    dueDate: [''],
+    assignedTo: [''],
   });
 
   constructor(private readonly http: HttpClient, private readonly toast: ToastService) {}
@@ -170,6 +179,34 @@ export class AdminTasksComponent implements OnInit {
     }
     this.page = 1;
     this.loadTasks();
+  }
+
+  openCreate(): void { this.showCreateModal = true; this.createForm.reset({ title: '', description: '', priority: 'medium', dueDate: '', assignedTo: '' }); }
+  closeCreate(): void { this.showCreateModal = false; }
+
+  submitCreate(): void {
+    if (this.createForm.invalid) { this.createForm.markAllAsTouched(); return; }
+    this.isCreating = true;
+    const val = this.createForm.getRawValue();
+    const payload: any = {
+      title: val.title,
+      description: val.description,
+      priority: val.priority,
+      dueDate: val.dueDate || '',
+      assignedTo: val.assignedTo ? Number(val.assignedTo) : null,
+    };
+    this.http.post<{ task: any }>('/api/tasks', payload).subscribe({
+      next: () => {
+        this.isCreating = false;
+        this.showCreateModal = false;
+        this.toast.success('Task created successfully');
+        this.loadTasks();
+      },
+      error: (err) => {
+        this.isCreating = false;
+        this.toast.error(err.error?.error || 'Failed to create task');
+      },
+    });
   }
 
   openAuditLogs(): void {

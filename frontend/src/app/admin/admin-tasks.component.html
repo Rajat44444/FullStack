@@ -6,6 +6,12 @@
       <p class="muted">View, edit, and delete all tasks in the system</p>
     </div>
     <div class="header-actions">
+      <button class="btn-create-task" (click)="openCreate()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        Create Task
+      </button>
       <button class="btn-audit-log" (click)="openAuditLogs()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -133,6 +139,67 @@
           <button class="btn-cancel" (click)="showDetailModal = false">Close</button>
         </div>
       </div>
+    </div>
+  </div>
+}
+
+<!-- Create Task Modal -->
+@if (showCreateModal) {
+  <div class="modal-overlay" (click)="closeCreate()">
+    <div class="modal-box" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>Create New Task</h3>
+        <button class="modal-close" (click)="closeCreate()">✕</button>
+      </div>
+      <form [formGroup]="createForm" (ngSubmit)="submitCreate()" class="modal-form">
+        <div class="field">
+          <label>Title</label>
+          <input formControlName="title" placeholder="Task title" />
+          @if (createForm.controls.title.touched && createForm.controls.title.hasError('required')) {
+            <small class="field-error">Title is required</small>
+          }
+          @if (createForm.controls.title.touched && createForm.controls.title.hasError('minlength')) {
+            <small class="field-error">Title must be at least 3 characters</small>
+          }
+        </div>
+
+        <div class="field">
+          <label>Description</label>
+          <textarea formControlName="description" placeholder="Task description" rows="3"></textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Priority</label>
+            <select formControlName="priority">
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Due Date</label>
+            <input formControlName="dueDate" type="date" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Assigned To</label>
+          <select formControlName="assignedTo">
+            <option value="">— Unassigned —</option>
+            @for (u of users; track u.id) {
+              <option [value]="u.id">{{ u.name }} ({{ u.role }})</option>
+            }
+          </select>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" (click)="closeCreate()">Cancel</button>
+          <button type="submit" class="btn-save" [disabled]="isCreating">
+            {{ isCreating ? 'Creating…' : 'Create Task' }}
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 }
